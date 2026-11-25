@@ -34,13 +34,18 @@ import * as Network from 'expo-network'
 export const PUERTO_IPP = 631
 
 /**
- * Cuánto se espera a la impresora conocida antes de dar por perdido el intento.
+ * Cuánto se espera a que la impresora CONFIRME el trabajo de impresión.
  *
- * Es una impresora en la misma red: si está, contesta en decenas de
- * milisegundos. Seis segundos ya es generoso, y son seis segundos de alguien
- * mirando la pantalla.
+ * OJO: no es cuánto tarda en contestar "estoy acá" —eso lo mide el sondeo
+ * (`ESPERA_SONDEO_DIRECTO_MS`)—, sino cuánto tarda en recibir el PDF, spoolearlo
+ * y devolver la respuesta IPP del Print-Job. La HP de la oficina, con una nota
+ * de varias páginas (original + duplicado + rol + cobranzas), puede tardar
+ * bastante: 6 segundos se vencían con el papel YA saliendo, el intento daba
+ * "error", el vendedor tocaba Reintentar y se imprimía DOS veces. 30 s cubre un
+ * trabajo lento, y si igual se vence ya no cuenta como fallo: se avisa "se mandó
+ * pero no confirmó, fijate el papel" en vez de ofrecer un reintento que duplica.
  */
-const ESPERA_IMPRESION_MS = 6_000
+const ESPERA_IMPRESION_MS = 30_000
 
 /** Para el barrido, donde se prueban decenas de direcciones a la vez. */
 const ESPERA_SONDEO_MS = 900

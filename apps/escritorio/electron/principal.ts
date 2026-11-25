@@ -6,7 +6,14 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
-import { contestaIpp, imprimirPorIpp, PUERTO_IPP, RUTA_IPP, type Impresora } from './ipp'
+import {
+  contestaIpp,
+  imprimirPorIpp,
+  ImpresionSinConfirmar,
+  PUERTO_IPP,
+  RUTA_IPP,
+  type Impresora,
+} from './ipp'
 
 const { autoUpdater } = electronUpdater
 
@@ -304,9 +311,22 @@ ipcMain.handle('imprimir-documento', async (_evento, html: unknown, impresora: u
         await imprimirPorIpp(configurada, pdf, 'woodtools-panel')
         return { impreso: true, via: 'ipp', direccion: configurada.ip } as ResultadoImpresionDocumento
       } catch (e) {
-        // Rechazó el trabajo (sin papel, en pausa) o no confirmó a tiempo. La
-        // nota queda pendiente para reintentar; NO se cae al diálogo.
-        console.warn('[imprimir-documento] la impresora no completó el trabajo', e)
+        if (e instanceof ImpresionSinConfirmar) {
+          // Se mandó el PDF pero no confirmó a tiempo: el papel probablemente
+          // salió. En la cola (automática, sin nadie que mire el papel) se asume
+          // IMPRESO para no reimprimir solo y duplicar. Si de verdad faltó, se
+          // reimprime a mano desde el panel.
+          console.warn('[imprimir-documento] la impresora no confirmó a tiempo (se asume impreso)', e)
+          return {
+            impreso: true,
+            via: 'ipp',
+            direccion: configurada.ip,
+            motivo: e.message,
+          } as ResultadoImpresionDocumento
+        }
+        // Rechazó el trabajo (sin papel, en pausa): queda pendiente para
+        // reintentar; NO se cae al diálogo.
+        console.warn('[imprimir-documento] la impresora rechazó el trabajo', e)
         return {
           impreso: false,
           via: 'ipp',

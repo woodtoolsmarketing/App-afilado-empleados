@@ -182,6 +182,14 @@ async function ubicarImpresora(
   return { impresora: { ip: encontrada, puerto, ruta }, descubierta: true }
 }
 
+/**
+ * La impresora recibió el trabajo pero no confirmó a tiempo (timeout) o se cortó
+ * la conexión DESPUÉS de mandar el PDF: el papel probablemente YA salió, así que
+ * NO es un rechazo que amerite reimprimir sin mirar. Se trata distinto del
+ * rechazo real (sin papel / en pausa), que sí se puede reintentar.
+ */
+export class ImpresionSinConfirmar extends Error {}
+
 async function imprimirPorIpp(
   impresora: ConfiguracionImpresora,
   pdfUri: string,
@@ -200,15 +208,24 @@ async function imprimirPorIpp(
   // El fetch de React Native manda cuerpos binarios sin problema, pero sus
   // tipos sólo declaran string / FormData / Blob. El cast es por la definición
   // de tipos, no por el comportamiento.
-  const respuesta = await fetchConLimite(
-    `http://${impresora.ip}:${impresora.puerto}${impresora.ruta}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/ipp' },
-      body: cuerpoPeticion as unknown as BodyInit,
-    },
-    ESPERA_IMPRESION_MS,
-  )
+  let respuesta: Response
+  try {
+    respuesta = await fetchConLimite(
+      `http://${impresora.ip}:${impresora.puerto}${impresora.ruta}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/ipp' },
+        body: cuerpoPeticion as unknown as BodyInit,
+      },
+      ESPERA_IMPRESION_MS,
+    )
+  } catch {
+    // Timeout (AbortController) o conexión cortada: el PDF ya se mandó, el papel
+    // probablemente salió. No es un rechazo — se avisa, no se reimprime solo.
+    throw new ImpresionSinConfirmar(
+      'Se mandó a la impresora pero no confirmó a tiempo. Fijate el papel antes de volver a imprimir.',
+    )
+  }
 
   if (!respuesta.ok) {
     throw new Error(`La impresora respondió ${respuesta.status}`)
@@ -468,8 +485,11 @@ export interface ResultadoImpresion {
   /** Lo que se pidió y no se pudo incluir. Se avisa, no se falla. */
   advertencia?: string
   /**
-   * ¿Sabemos que el papel salió? Sólo por IPP, que responde con el estado del
-   * trabajo. Siempre true por este camino.
+   * ¿La impresora CONFIRMÓ el trabajo por IPP? true = confirmó (ahí sí se sella
+   * la nota/cobranza como impresa). false = se mandó pero no confirmó a tiempo
+   * (timeout) o se cortó la conexión: el papel probablemente salió pero NO se
+   * sella nada ni se reimprime solo (el que imprime mira el papel). El sellado
+   * (`marcarImpresas` / `marcarCobranzasImpresas`) cuelga de este flag.
    */
   confirmado: boolean
 }
@@ -691,9 +711,24 @@ async function entregarDocumento(
           : advertencia,
       }
     } catch (e) {
-      // La impresora contestó pero rechazó el trabajo: sin papel, en pausa,
-      // con la bandeja abierta. Ese mensaje es más útil que cualquier cosa que
-      // podamos deducir después, así que sube tal cual.
+      if (e instanceof ImpresionSinConfirmar) {
+        // Se mandó el PDF pero la impresora no confirmó a tiempo: el papel
+        // probablemente YA salió. Se devuelve SIN confirmar (con aviso) en vez
+        // de tirar error, para que la pantalla NO ofrezca un "Reintentar" que
+        // reimprima lo que ya salió. Como `confirmado` queda false, la nota no
+        // se marca impresa: si de verdad no salió, se reimprime a mano, mirando.
+        console.warn('[impresion] la impresora no confirmó a tiempo', e)
+        return {
+          mensaje: `Se ${opciones.plural ? 'enviaron' : 'envió'} ${opciones.queSalio} a la impresora ${ubicada.impresora.ip}, pero no confirmó a tiempo.`,
+          uri,
+          via: 'ipp',
+          confirmado: false,
+          advertencia: [advertencia, e.message].filter(Boolean).join(' '),
+        }
+      }
+      // La impresora contestó pero RECHAZÓ el trabajo: sin papel, en pausa,
+      // con la bandeja abierta. Ese sí se puede reintentar, así que sube como
+      // error con el mensaje de la impresora.
       console.warn('[impresion] la impresora rechazó el trabajo', e)
       throw new Error(
         e instanceof Error && e.message

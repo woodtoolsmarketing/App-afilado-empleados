@@ -865,6 +865,41 @@ export function plazoDePago(detalle?: string | null): { desde: number; hasta: nu
 }
 
 /**
+ * Los plazos que se pueden tildar para un CHEQUE.
+ *
+ * El cheque dejó de ser una ventana "de X a Y" y pasó a ser una LISTA de plazos
+ * —el pago escalonado clásico, "cheques a 15, 30, 45 y 60 días"—. Se guardan
+ * como lista separada por comas y ordenada: "15,30,45,60". Un solo cheque es una
+ * lista de uno: "30". Las notas viejas guardadas con el rango "15-45" se siguen
+ * leyendo e imprimiendo bien (ver `plazoDePago` / `describirCondicionVenta`).
+ */
+export const PLAZOS_CHEQUE: number[] = [15, 30, 45, 60]
+
+/** La lista de plazos de un cheque: "15,30,45,60" → [15,30,45,60]. [] si no es una lista (p.ej. un rango viejo "15-45" o vacío). */
+export function plazosChequeDe(detalle?: string | null): number[] {
+  const texto = String(detalle ?? '').trim()
+  if (!/^\d{1,2}(,\d{1,2})*$/.test(texto)) return []
+  return [...new Set(texto.split(',').map((n) => Number(n)))]
+    .filter((n) => Number.isFinite(n) && n >= 0 && n <= DIAS_CHEQUE_MAXIMO)
+    .sort((a, b) => a - b)
+}
+
+/** Arma el detalle guardado de un cheque con los plazos tildados: [45,15,30] → "15,30,45". Ignora los fuera de rango y los repetidos. */
+export function armarPlazosCheque(plazos: number[]): string {
+  return [...new Set(plazos.map((n) => Number(n)))]
+    .filter((n) => Number.isFinite(n) && n >= 0 && n <= DIAS_CHEQUE_MAXIMO)
+    .sort((a, b) => a - b)
+    .join(',')
+}
+
+/** "15, 30, 45 y 60" — una lista de números escrita en castellano. */
+export function listaDiasEnTexto(nums: number[]): string {
+  if (nums.length === 0) return ''
+  if (nums.length === 1) return String(nums[0])
+  return `${nums.slice(0, -1).join(', ')} y ${nums[nums.length - 1]}`
+}
+
+/**
  * Los plazos que ofrece CUENTA CORRIENTE.
  *
  * El rango histórico "0 a 30 días" se mantiene, y se suman los plazos FIJOS
@@ -982,9 +1017,20 @@ export function describirCondicionVenta(
     : ETIQUETA_CONDICION_VENTA[condicion]
 
   if (CONDICIONES_CON_PLAZO.includes(condicion)) {
+    // El cheque es una LISTA de plazos —"a 15, 30, 45 y 60 días"—. Una nota vieja
+    // guardada con el rango "15-45" no es una lista y cae al formato de abajo.
+    if (condicion === 'cheque') {
+      const plazos = plazosChequeDe(texto)
+      if (plazos.length > 0) {
+        // En el papel la casilla es angosta y recorta: compacto "15/30/45/60 d".
+        // En la app, el nombre completo.
+        return compacto
+          ? `${nombre} ${plazos.join('/')} d`
+          : `${nombre} a ${listaDiasEnTexto(plazos)} días`
+      }
+    }
     // La cuenta corriente es un vencimiento: cualquier plazo guardado —incluso
-    // un rango viejo "0-15"— se lee como "a N días" (el "hasta"). El cheque no
-    // se toca: ahí el rango es una ventana negociada y se escribe "de X a Y".
+    // un rango viejo "0-15"— se lee como "a N días" (el "hasta").
     const paraLeer =
       condicion === 'cuenta_corriente' ? (plazoCuentaCorrienteNormalizado(texto) ?? texto) : texto
     // Un plazo fijo —"a 30 días"— se escribe igual en el papel angosto que
@@ -2448,30 +2494,18 @@ export function validarEncabezadoNota(
       errores.condicion_venta_detalle = 'Elegí el plazo'
     }
   } else if (extra.condicionVenta === 'cheque') {
-    // El cheque lleva plazo: desde cuándo y hasta cuándo. Un solo número no
-    // alcanza — lo que se negocia es la ventana.
-    const plazo = plazoDePago(detalle)
-    if (!plazo) {
-      errores.condicion_venta_detalle = 'Elegí desde y hasta cuántos días'
-    } else if (plazo.hasta > DIAS_CHEQUE_MAXIMO) {
+    // El cheque lleva uno o VARIOS plazos —"a 15, 30, 45 y 60 días"—. Tiene que
+    // haber al menos uno y ninguno pasar el tope. Una nota vieja guardada con el
+    // rango "15-45" se respeta (no es lista, pero `plazoDePago` la lee).
+    const plazos = plazosChequeDe(detalle)
+    const rangoViejo = plazoDePago(detalle)
+    if (plazos.length === 0 && !rangoViejo) {
+      errores.condicion_venta_detalle = 'Elegí al menos un plazo'
+    } else if (
+      plazos.some((d) => d > DIAS_CHEQUE_MAXIMO) ||
+      (rangoViejo !== null && rangoViejo.hasta > DIAS_CHEQUE_MAXIMO)
+    ) {
       errores.condicion_venta_detalle = `El plazo llega hasta ${DIAS_CHEQUE_MAXIMO} días`
-    } else if (plazo.desde >= plazo.hasta) {
-      /*
-       * Las dos puntas iguales no son un plazo.
-       *
-       * "De 30 a 30 días" no describe ninguna ventana: o el cheque se cobra el
-       * día 30 —y entonces no hay nada que negociar y va en el "hasta"— o el
-       * vendedor movió una punta y se olvidó de la otra, que es lo que pasaba.
-       * La pantalla ya no deja elegirlo (ver `cambiarPlazo`), pero se rechaza
-       * igual acá: el chequeo final es el que decide si la nota se crea, y el
-       * plazo también llega desde el borrador guardado y desde el probador.
-       *
-       * Cubre además el "de" mayor que el "hasta". Antes tenía su propio
-       * mensaje y no se podía llegar a él: `plazoDePago` devuelve null cuando
-       * el rango está al revés, así que el error que salía era el de más
-       * arriba.
-       */
-      errores.condicion_venta_detalle = 'El "hasta" tiene que ser mayor que el "de"'
     }
   } else if (extra.condicionVenta === 'otro' && !detalle) {
     errores.condicion_venta_detalle = 'Contá cuál es la condición'

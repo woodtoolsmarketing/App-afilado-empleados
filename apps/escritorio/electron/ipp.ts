@@ -60,8 +60,25 @@ const PAPEL_A4 = 'iso_a4_210x297mm'
 export const PUERTO_IPP = 631
 export const RUTA_IPP = '/ipp/print'
 
-/** A la impresora: si está en la red, contesta en decenas de ms. */
+/** Para el SONDEO: ¿está la impresora en la red? Contesta en decenas de ms. */
 const ESPERA_IMPRESION_MS = 6_000
+
+/**
+ * Para CONFIRMAR el trabajo ya mandado. Una nota larga (original + duplicado +
+ * rol + cobranzas) puede tardar en spoolear y devolver la respuesta IPP: 6 s se
+ * vencían con el papel YA saliendo, la orden quedaba "pendiente" y se reimprimía.
+ */
+const ESPERA_CONFIRMACION_MS = 30_000
+
+/**
+ * El trabajo se mandó pero la impresora no confirmó a tiempo (o se cortó la
+ * conexión después): el papel probablemente salió, así que NO hay que reimprimir
+ * solo. Distinto del rechazo real (sin papel / en pausa), que sí es reintentable.
+ */
+export class ImpresionSinConfirmar extends Error {}
+
+/** El POST a la impresora se venció (no contestó dentro del límite). Distinto de un rechazo real o de una conexión caída. */
+export class TiempoAgotado extends Error {}
 
 export interface Impresora {
   ip: string
@@ -181,7 +198,7 @@ function postIpp(imp: Impresora, cuerpo: Buffer, ms: number): Promise<Buffer> {
     )
     // Un POST a una IP de la red local que no existe se queda colgado hasta que
     // el sistema se cansa —más de un minuto—; el límite lo corta antes.
-    pedido.setTimeout(ms, () => pedido.destroy(new Error('La impresora no contestó a tiempo')))
+    pedido.setTimeout(ms, () => pedido.destroy(new TiempoAgotado('La impresora no contestó a tiempo')))
     pedido.on('error', rechazar)
     pedido.end(cuerpo)
   })
@@ -208,7 +225,19 @@ export async function contestaIpp(imp: Impresora, ms = ESPERA_IMPRESION_MS): Pro
 
 /** Manda el PDF a la impresora. Lanza si la impresora rechaza el trabajo. */
 export async function imprimirPorIpp(imp: Impresora, pdf: Buffer, usuario: string): Promise<void> {
-  const cuerpo = await postIpp(imp, peticionImprimir(uriDe(imp), usuario, pdf), ESPERA_IMPRESION_MS)
+  let cuerpo: Buffer
+  try {
+    cuerpo = await postIpp(imp, peticionImprimir(uriDe(imp), usuario, pdf), ESPERA_CONFIRMACION_MS)
+  } catch (e) {
+    // SÓLO el timeout se trata como "se mandó pero no confirmó" (el papel ya
+    // salió): ahí no se reimprime. Un rechazo HTTP (>=400) o un error de socket
+    // (conexión caída) es un fallo REAL —no salió nada— y se re-lanza para que
+    // la orden quede pendiente y se reintente, como hacía antes.
+    if (e instanceof TiempoAgotado) {
+      throw new ImpresionSinConfirmar('Se mandó a la impresora pero no confirmó a tiempo.')
+    }
+    throw e
+  }
   if (!respuestaIppCorrecta(cuerpo)) {
     throw new Error('La impresora rechazó el trabajo. Fijate si tiene papel o está en pausa.')
   }

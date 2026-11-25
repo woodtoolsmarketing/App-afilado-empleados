@@ -1,6 +1,5 @@
 import {
   agruparParaNotas,
-  armarPlazoDePago,
   DESCRIPCION_GRUPO_NOTA,
   ETIQUETA_CONDICION_VENTA,
   ETIQUETA_GRUPO_NOTA,
@@ -8,10 +7,10 @@ import {
   formatearFechaCorta,
   formatearPesos,
   OBSERVACION_MAXIMO_CARACTERES,
-  opcionesHasta,
   opcionesPlazoCuentaCorriente,
-  PLAZO_DESDE_DIAS,
-  plazoDePago,
+  PLAZOS_CHEQUE,
+  plazosChequeDe,
+  armarPlazosCheque,
   soloNumeros,
   totalDeRenglones,
   type CondicionVenta,
@@ -77,12 +76,12 @@ export function ResumenFacturacion({
   cambioPisado: boolean
   errores: Record<string, string | undefined>
 }) {
-  const plazoElegido = plazoDePago(condicionDetalle)
+  const plazosCheque = plazosChequeDe(condicionDetalle)
   const grupos = agruparParaNotas(items, tipoCambio)
   const totalNota = totalDeRenglones(items, tipoCambio)
 
-  function cambiarPlazo(desde: number | undefined, hasta: number | undefined) {
-    onCondicionDetalle(armarPlazoDePago(desde, hasta))
+  function cambiarPlazosCheque(plazos: number[]) {
+    onCondicionDetalle(armarPlazosCheque(plazos))
   }
 
   return (
@@ -119,35 +118,50 @@ export function ResumenFacturacion({
         />
       </div>
 
-      {/* El cheque lleva una ventana que se negocia —"de 15 a 45"—: dos
-          desplegables, guardados juntos como "15-45". */}
+      {/* El cheque lleva uno o VARIOS plazos —"a 15, 30, 45 y 60 días", el pago
+          escalonado con varios cheques—: se tildan y se guardan juntos como
+          "15,30,45,60". */}
       {condicionVenta === 'cheque' ? (
-        <>
-          <div className="fila">
-            <Desplegable<string>
-              etiqueta="De"
-              obligatorio
-              marcador="Desde"
-              valor={plazoElegido?.desde !== undefined ? String(plazoElegido.desde) : null}
-              items={PLAZO_DESDE_DIAS.map((d) => ({ valor: String(d), etiqueta: `${d} días` }))}
-              onChange={(v) => cambiarPlazo(Number(v), plazoElegido?.hasta)}
-              estiloContenedor={{ marginBottom: 6 }}
-            />
-            <Desplegable<string>
-              etiqueta="Hasta"
-              obligatorio
-              marcador="Hasta"
-              valor={plazoElegido?.hasta !== undefined ? String(plazoElegido.hasta) : null}
-              items={opcionesHasta(plazoElegido?.desde, plazoElegido?.hasta).map((d) => ({
-                valor: String(d),
-                etiqueta: `${d} días`,
-              }))}
-              onChange={(v) => cambiarPlazo(plazoElegido?.desde, Number(v))}
-              estiloContenedor={{ marginBottom: 6 }}
-            />
+        <div className="campo" style={{ marginBottom: 6 }}>
+          <label>Plazos del cheque *</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {PLAZOS_CHEQUE.map((d) => {
+              const marcado = plazosCheque.includes(d)
+              return (
+                <label
+                  key={d}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    border: `2px solid ${marcado ? 'var(--verde-oscuro)' : 'var(--panel-oscuro)'}`,
+                    borderRadius: 'var(--radio)',
+                    padding: '6px 10px',
+                    cursor: 'pointer',
+                    background: marcado ? 'rgba(0,200,83,0.1)' : 'var(--blanco)',
+                    textTransform: 'none',
+                    margin: 0,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={marcado}
+                    onChange={(e) =>
+                      cambiarPlazosCheque(
+                        e.target.checked
+                          ? [...plazosCheque, d]
+                          : plazosCheque.filter((x) => x !== d),
+                      )
+                    }
+                    style={{ width: 16, height: 16, minHeight: 0, flex: '0 0 auto' }}
+                  />
+                  <span style={{ fontWeight: 600, fontSize: 13 }}>a {d} días</span>
+                </label>
+              )
+            })}
           </div>
           <MensajeError>{errores.condicion_venta_detalle}</MensajeError>
-        </>
+        </div>
       ) : condicionVenta === 'cuenta_corriente' ? (
         /* La cuenta corriente es un vencimiento fijo —"a 30 días"— o el rango
            histórico "0 a 30 días": un solo desplegable con opciones cerradas. */

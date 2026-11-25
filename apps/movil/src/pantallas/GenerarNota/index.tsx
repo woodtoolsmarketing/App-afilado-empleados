@@ -11,12 +11,11 @@ import {
   ENCABEZADO_VACIO,
   espaciado,
   ETIQUETA_CONDICION_VENTA,
-  plazoDePago,
   plazoCuentaCorrienteNormalizado,
-  opcionesHasta,
   opcionesPlazoCuentaCorriente,
-  armarPlazoDePago,
-  PLAZO_DESDE_DIAS,
+  PLAZOS_CHEQUE,
+  plazosChequeDe,
+  armarPlazosCheque,
   ETIQUETA_GRUPO_NOTA,
   ETIQUETA_HERRAMIENTA,
   ETIQUETA_ORIGEN_FRESA,
@@ -77,6 +76,7 @@ import {
   Casilla,
   DensidadFormulario,
   Desplegable,
+  DesplegableMultiple,
   MensajeError,
   SelectorMarca,
 } from '../../componentes/Formulario'
@@ -161,22 +161,12 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
   const [condicionVenta, setCondicionVenta] = useState<CondicionVenta | null>(null)
   const [condicionDetalle, setCondicionDetalle] = useState('')
 
-  // El plazo se guarda como un solo texto "15-45"; acá se lo lee partido.
-  const plazoElegido = plazoDePago(condicionDetalle)
+  // El cheque guarda sus plazos como lista "15,30,45,60"; acá se los lee.
+  const plazosCheque = plazosChequeDe(condicionDetalle)
 
-  /**
-   * Cambia una punta del plazo sin perder la otra.
-   *
-   * Si eligen primero el "hasta", el "de" arranca en 0 —es el caso normal, un
-   * cheque que se puede cobrar en cualquier momento hasta esa fecha—. Y si el
-   * "de" se sube por encima del "hasta", el "hasta" se corre al primer plazo
-   * que quede más adelante, en el momento, en vez de dejar que el validador lo
-   * rechace después: nadie quiere elegir un plazo imposible y enterarse tres
-   * pantallas más tarde. La regla vive en el paquete compartido porque el
-   * probador arma el mismo dato.
-   */
-  function cambiarPlazo(desde: number | undefined, hasta: number | undefined) {
-    setCondicionDetalle(armarPlazoDePago(desde, hasta))
+  /** Cambia los plazos tildados del cheque (uno o varios: el pago escalonado). */
+  function cambiarPlazosCheque(plazos: number[]) {
+    setCondicionDetalle(armarPlazosCheque(plazos))
     if (intentado) revalidarEncabezado(encabezado, servicios)
   }
   /**
@@ -2044,48 +2034,22 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                 <Text style={estilos.porTendencia}>{explicarTendencia(tendencia, 'condicion')}</Text>
               ) : null}
 
-              {/* El plazo del CHEQUE: una ventana que se negocia —"de 15 a 45"—,
-                  no una fecha. Dos desplegables en paralelo, guardados juntos
-                  como "15-45", que es un solo dato: partirlo en dos columnas
-                  obligaría a mantener sincronizados dos formularios, dos
-                  validaciones y dos CHECK. */}
+              {/* El plazo del CHEQUE: uno o VARIOS plazos —"a 15, 30, 45 y 60
+                  días", el pago escalonado con varios cheques—. Se tildan de una
+                  lista y se guardan juntos como "15,30,45,60". */}
               {condicionVenta === 'cheque' ? (
-                <>
-                  <View style={estilos.parDePlazos}>
-                    <View style={estilos.flex}>
-                    <Desplegable<string>
-                      etiqueta="DE"
-                      obligatorio
-                      marcador="Desde"
-                      valor={plazoElegido?.desde !== undefined ? String(plazoElegido.desde) : null}
-                      items={PLAZO_DESDE_DIAS.map((d) => ({
-                        valor: String(d),
-                        etiqueta: `${d} días`,
-                      }))}
-                      alCambiar={(v) => cambiarPlazo(Number(v), plazoElegido?.hasta)}
-                    />
-                    </View>
-                    <View style={estilos.flex}>
-                    <Desplegable<string>
-                      etiqueta="HASTA"
-                      obligatorio
-                      marcador="Hasta"
-                      valor={plazoElegido?.hasta !== undefined ? String(plazoElegido.hasta) : null}
-                      // Sólo los que están más adelante que el "de" —un plazo que
-                      // termina el mismo día en que empieza no es un plazo—, más
-                      // el valor guardado si es uno viejo que ya no se puede
-                      // elegir, para que el campo no quede en blanco. Ver
-                      // opcionesHasta.
-                      items={opcionesHasta(plazoElegido?.desde, plazoElegido?.hasta).map((d) => ({
-                        valor: String(d),
-                        etiqueta: `${d} días`,
-                      }))}
-                      alCambiar={(v) => cambiarPlazo(plazoElegido?.desde, Number(v))}
-                    />
-                    </View>
-                  </View>
-                  <MensajeError>{errores.condicion_venta_detalle}</MensajeError>
-                </>
+                <DesplegableMultiple<string>
+                  etiqueta="PLAZOS DEL CHEQUE"
+                  obligatorio
+                  marcador="Tildá a cuántos días"
+                  valores={plazosCheque.map(String)}
+                  items={PLAZOS_CHEQUE.map((d) => ({
+                    valor: String(d),
+                    etiqueta: `a ${d} días`,
+                  }))}
+                  alCambiar={(vals) => cambiarPlazosCheque(vals.map(Number))}
+                  error={errores.condicion_venta_detalle}
+                />
               ) : condicionVenta === 'cuenta_corriente' ? (
                 /* La cuenta corriente es un vencimiento FIJO —"a 30 días"— o el
                    rango histórico "0 a 30 días": un solo desplegable con las
