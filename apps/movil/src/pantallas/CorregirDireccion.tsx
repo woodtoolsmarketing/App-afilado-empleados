@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { Alert, StyleSheet, Text, View } from 'react-native'
+import { Alert, Platform, StyleSheet, Text, View } from 'react-native'
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps'
 
 import { BotonPrincipal, BotonSecundario } from '../componentes/Botones'
@@ -125,7 +125,7 @@ export function PantallaCorregirDireccion({ navigation, route }: PropsPantalla<'
         <View style={estilos.mapaCaja}>
           <MapView
             ref={mapaRef}
-            provider={PROVIDER_GOOGLE}
+            provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
             style={StyleSheet.absoluteFill}
             initialRegion={regionInicial}
             onPress={(e) => moverPin(e.nativeEvent.coordinate)}

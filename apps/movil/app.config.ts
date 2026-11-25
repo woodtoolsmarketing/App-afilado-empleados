@@ -248,6 +248,25 @@ const config: ExpoConfig = {
 
   assetBundlePatterns: ['**/*'],
 
+  /**
+   * iOS. Mismo identificador que el paquete de Android, para que cada variante
+   * sea su propia app también en iPhone. El mapa en iOS es Apple Maps (ver los
+   * `provider` de react-native-maps): no necesita el SDK ni la clave de Google.
+   */
+  ios: {
+    bundleIdentifier: PAQUETE[VARIANTE],
+    buildNumber: String(VERSION_CODE),
+    supportsTablet: false,
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+      // La impresora habla IPP por HTTP plano en la red local (igual que en Android).
+      NSAppTransportSecurity: { NSAllowsArbitraryLoads: true, NSAllowsLocalNetworking: true },
+      NSLocalNetworkUsageDescription:
+        'WoodTools Visitas usa la red local para imprimir en la impresora de la oficina.',
+      NSFaceIDUsageDescription: 'WoodTools Visitas usa Face ID para que entres sin escribir la contraseña.',
+    },
+  },
+
   android: {
     package: PAQUETE[VARIANTE],
     // El versionCode se DERIVA de la versión (ver VERSION_CODE arriba): así una
@@ -342,6 +361,7 @@ const config: ExpoConfig = {
         locationAlwaysPermission:
           'Permitir "siempre" hace que el seguimiento no se corte cuando apagás la pantalla durante el recorrido.',
         isAndroidBackgroundLocationEnabled: true,
+        isIosBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,
       },
     ],

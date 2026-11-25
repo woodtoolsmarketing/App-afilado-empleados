@@ -1,5 +1,5 @@
 import { espaciado, radios } from '@woodtools/compartido'
-import { StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps'
 
 import { hojaDeTema } from '../nucleo/tema'
@@ -32,7 +32,7 @@ export function MapaUbicacionCliente({
   return (
     <View style={[estilos.caja, { height: alto }]}>
       <MapView
-        provider={PROVIDER_GOOGLE}
+        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
         // `liteMode` (Android): dibuja una IMAGEN estática del mapa en vez del mapa

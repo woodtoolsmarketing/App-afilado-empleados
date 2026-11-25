@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { compararVersiones } from '@woodtools/compartido'
 import Constants from 'expo-constants'
+import { Platform } from 'react-native'
 import * as FileSystem from 'expo-file-system'
 
 import { supabase } from '../nucleo/supabase'
@@ -392,6 +393,9 @@ export type BusquedaDeApk =
  */
 export async function buscarApkNuevo(): Promise<BusquedaDeApk> {
   const actual = versionDeEsteTelefono()
+
+  // El APK es sólo de Android: en iPhone no hay instalador que bajar.
+  if (Platform.OS !== 'android') return { estado: 'al-dia', actual }
 
   try {
     const { data: fila, error } = await supabase

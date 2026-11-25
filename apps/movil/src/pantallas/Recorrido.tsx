@@ -16,7 +16,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, AppState, Modal, Pressable, Text, View } from 'react-native'
+import { Alert, AppState, Modal, Platform, Pressable, Text, View } from 'react-native'
 import DraggableFlatList, {
   ScaleDecorator,
   type RenderItemParams,
@@ -853,7 +853,7 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
             <View style={[estilos.marcoMapa, { height: ALTURAS_MAPA[nivelMapa] }]}>
               <MapView
                 ref={mapa}
-                provider={PROVIDER_GOOGLE}
+                provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
                 style={estilos.mapa}
                 showsUserLocation
                 showsMyLocationButton

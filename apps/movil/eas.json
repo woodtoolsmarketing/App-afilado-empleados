@@ -37,6 +37,20 @@
       }
     },
 
+    "ios-simulador": {
+      "extends": "base",
+      "distribution": "internal",
+      "channel": "interno",
+      "environment": "production",
+      "env": {
+        "APP_VARIANTE": "interno",
+        "ELECTRON_SKIP_BINARY_DOWNLOAD": "1"
+      },
+      "ios": {
+        "simulator": true
+      }
+    },
+
     "beta": {
       "extends": "base",
       "distribution": "internal",

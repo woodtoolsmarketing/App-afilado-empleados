@@ -543,7 +543,7 @@ export function PantallaMapaClientes({ navigation }: PropsPantalla<'MapaClientes
       <View style={estilos.marco}>
         <MapView
           ref={mapa}
-          provider={PROVIDER_GOOGLE}
+          provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
           style={estilos.mapa}
           showsUserLocation
           showsMyLocationButton
