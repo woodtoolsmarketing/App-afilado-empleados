@@ -1,3 +1,5 @@
+import { STOCK_BAJO } from '@woodtools/compartido'
+
 import { supabase } from '../nucleo/supabase'
 import { type ItemStock } from './stockExcel'
 
@@ -23,6 +25,20 @@ export interface ArticuloStock {
   stock: number
 }
 
+/**
+ * Filtro por nivel de stock. Usa el MISMO corte que el semáforo del vendedor
+ * (`STOCK_BAJO` en compartido) para que "poco" acá sea lo mismo que el amarillo
+ * que ve en la app: mucho = más de STOCK_BAJO, poco = de 1 a STOCK_BAJO, sin = 0
+ * o menos (la vista cuenta como 0 lo que la oficina todavía no trackeó).
+ */
+export type NivelStockFiltro = 'todos' | 'mucho' | 'bajo' | 'sin'
+
+/** Lo que trae `buscarStock`: la página (tope 100) y el total que matchea. */
+export interface ResultadoStock {
+  articulos: ArticuloStock[]
+  total: number
+}
+
 /** numeric/entero de Postgres puede venir como string; se normaliza a número. */
 function aNum(v: number | string | null | undefined): number {
   const x = typeof v === 'string' ? Number(v) : (v ?? 0)
@@ -38,14 +54,26 @@ function normalizar(fila: Record<string, unknown>): ArticuloStock {
 }
 
 /**
- * Busca productos por texto (código, descripción o medida). Con el texto vacío
- * trae los primeros por código, para que la página no arranque en blanco. El
- * tope evita traer los ~1.300 productos de una: quien busca refina con el texto.
+ * Busca productos por texto (código, descripción o medida) y por nivel de stock.
+ * Con el texto vacío trae los primeros por código, para que la página no arranque
+ * en blanco. El tope evita traer los ~1.300 productos de una: quien busca refina
+ * con el texto o el filtro. Devuelve además el TOTAL que matchea (ignorando el
+ * tope), para avisar cuántos quedaron sin mostrar.
+ *
+ * El filtro de nivel va SERVER-SIDE a propósito: si se filtrara sobre las 100
+ * filas ya traídas, "sin stock" mostraría sólo las agotadas DE ESAS 100 y
+ * parecería que hay muchas menos de las que hay.
  */
-export async function buscarStock(texto: string, limite = 100): Promise<ArticuloStock[]> {
+export async function buscarStock(
+  texto: string,
+  nivel: NivelStockFiltro = 'todos',
+  limite = 100,
+): Promise<ResultadoStock> {
   let q = supabase
     .from('vista_stock')
-    .select('codigo, descripcion, medida, familia, precio, moneda, precio_a_confirmar, stock')
+    .select('codigo, descripcion, medida, familia, precio, moneda, precio_a_confirmar, stock', {
+      count: 'exact',
+    })
     .order('codigo')
     .limit(limite)
 
@@ -57,9 +85,16 @@ export async function buscarStock(texto: string, limite = 100): Promise<Articulo
     q = q.or(`codigo.ilike.%${esc}%,descripcion.ilike.%${esc}%,medida.ilike.%${esc}%`)
   }
 
-  const { data, error } = await q
+  // El corte es el del semáforo del vendedor (STOCK_BAJO): un producto en 5 es
+  // "poco" acá igual que es amarillo en la app, no "mucho". La vista cuenta como
+  // 0 lo que no se trackeó, así que "sin stock" los incluye.
+  if (nivel === 'mucho') q = q.gt('stock', STOCK_BAJO)
+  else if (nivel === 'bajo') q = q.gte('stock', 1).lte('stock', STOCK_BAJO)
+  else if (nivel === 'sin') q = q.lte('stock', 0)
+
+  const { data, error, count } = await q
   if (error) throw error
-  return (data ?? []).map(normalizar)
+  return { articulos: (data ?? []).map(normalizar), total: count ?? 0 }
 }
 
 /**

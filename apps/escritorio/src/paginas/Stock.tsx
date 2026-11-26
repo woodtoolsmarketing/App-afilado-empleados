@@ -7,8 +7,18 @@ import {
   fijarStock,
   marcarAlertasStockVistas,
   type ArticuloStock,
+  type NivelStockFiltro,
+  type ResultadoStock,
 } from '../servicios/stock'
 import { CargaStockExcel } from '../componentes/CargaStockExcel'
+
+/** Los botones del filtro por nivel de stock, en orden. */
+const FILTROS_STOCK: Array<{ valor: NivelStockFiltro; etiqueta: string }> = [
+  { valor: 'todos', etiqueta: 'Todos' },
+  { valor: 'mucho', etiqueta: 'Mucho stock' },
+  { valor: 'bajo', etiqueta: 'Poco (1 a 5)' },
+  { valor: 'sin', etiqueta: 'Sin stock' },
+]
 
 /**
  * Stock de productos.
@@ -25,6 +35,7 @@ export function PaginaStock({ soloLectura }: { soloLectura: boolean }) {
   const cliente = useQueryClient()
   const [busqueda, setBusqueda] = useState('')
   const [aplicada, setAplicada] = useState('')
+  const [nivel, setNivel] = useState<NivelStockFiltro>('todos')
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,9 +45,15 @@ export function PaginaStock({ soloLectura }: { soloLectura: boolean }) {
     return () => clearTimeout(id)
   }, [busqueda])
 
-  const { data: articulos, isLoading } = useQuery({
-    queryKey: ['stock', aplicada],
-    queryFn: () => buscarStock(aplicada),
+  const { data: resultado, isLoading } = useQuery({
+    queryKey: ['stock', aplicada, nivel],
+    queryFn: () => buscarStock(aplicada, nivel),
+    // Sin cache entre filtros: cada bucket (texto × nivel) se refetchea al
+    // visitarlo, así "Sin stock" o "Mucho stock" nunca muestran el valor viejo de
+    // un producto recién editado en otro filtro (con el staleTime global de 15 s
+    // sí lo mostraban). Mientras se está en un filtro, Guardar parchea la fila en
+    // la lista sin refetchear, así el alta de a muchos sigue siendo instantánea.
+    staleTime: 0,
   })
 
   const guardar = useMutation({
@@ -44,10 +61,21 @@ export function PaginaStock({ soloLectura }: { soloLectura: boolean }) {
     onSuccess: (fila) => {
       setError(null)
       setMensaje(`Stock de ${fila.codigo} guardado: ${fila.cantidad} unidad${fila.cantidad === 1 ? '' : 'es'}.`)
-      // El RPC ya devolvió la fila: parcheamos sólo ese código en la lista
-      // cacheada, en vez de refetchear toda vista_stock en cada Guardar.
-      cliente.setQueryData<ArticuloStock[]>(['stock', aplicada], (prev) =>
-        prev?.map((a) => (a.codigo === fila.codigo ? { ...a, stock: fila.cantidad } : a)),
+      // El RPC ya devolvió la fila: parcheamos ese código en la lista a la vista
+      // para feedback inmediato, sin refetchear toda vista_stock en cada Guardar
+      // (el alta es de a muchos). Los demás buckets (otros filtros, otras
+      // búsquedas) se refrescan solos al visitarlos porque la query es
+      // staleTime:0, así ninguno queda mostrando el valor viejo ni una fila que
+      // ya cambió de nivel.
+      cliente.setQueryData<ResultadoStock>(['stock', aplicada, nivel], (prev) =>
+        prev
+          ? {
+              ...prev,
+              articulos: prev.articulos.map((a) =>
+                a.codigo === fila.codigo ? { ...a, stock: fila.cantidad } : a,
+              ),
+            }
+          : prev,
       )
     },
     onError: (e: Error) => {
@@ -56,7 +84,8 @@ export function PaginaStock({ soloLectura }: { soloLectura: boolean }) {
     },
   })
 
-  const todos = articulos ?? []
+  const todos = resultado?.articulos ?? []
+  const total = resultado?.total ?? 0
 
   // Alertas de stock bajo/agotado sin ver (las genera el trigger al cruzar el umbral).
   const { data: alertas } = useQuery({
@@ -169,15 +198,38 @@ export function PaginaStock({ soloLectura }: { soloLectura: boolean }) {
           onChange={(e) => setBusqueda(e.target.value)}
           aria-label="Buscar productos"
         />
+        <div
+          style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}
+          role="group"
+          aria-label="Filtrar por nivel de stock"
+        >
+          {FILTROS_STOCK.map((f) => (
+            <button
+              key={f.valor}
+              className={nivel === f.valor ? 'primario chico' : 'chico'}
+              aria-pressed={nivel === f.valor}
+              onClick={() => setNivel(f.valor)}
+            >
+              {f.etiqueta}
+            </button>
+          ))}
+        </div>
       </div>
 
       <section className="tarjeta">
         {isLoading ? (
           <p>Cargando…</p>
         ) : todos.length === 0 ? (
-          <p className="vacio">Ningún producto coincide con la búsqueda.</p>
+          <p className="vacio">Ningún producto coincide con la búsqueda o el filtro.</p>
         ) : (
           <>
+            <p style={{ margin: '0 0 10px', color: 'var(--tinta-tenue)', fontSize: 13 }}>
+              {total.toLocaleString('es-AR')} producto{total === 1 ? '' : 's'}
+              {total > todos.length
+                ? ` · se muestran los primeros ${todos.length}; afiná la búsqueda o el filtro`
+                : ''}
+              .
+            </p>
             <table>
               <thead>
                 <tr>
@@ -201,11 +253,6 @@ export function PaginaStock({ soloLectura }: { soloLectura: boolean }) {
                 ))}
               </tbody>
             </table>
-            {todos.length >= 100 && (
-              <p className="vacio" style={{ marginTop: 10 }}>
-                Se muestran los primeros 100. Afiná la búsqueda para encontrar un producto puntual.
-              </p>
-            )}
           </>
         )}
       </section>
