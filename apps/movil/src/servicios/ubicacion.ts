@@ -1,3 +1,4 @@
+import * as Application from 'expo-application'
 import * as Battery from 'expo-battery'
 import * as Location from 'expo-location'
 import * as TaskManager from 'expo-task-manager'
@@ -324,6 +325,59 @@ async function horarioDeSeguimiento(): Promise<HorarioSeguimiento> {
 }
 
 /**
+ * Le reporta al panel el estado de seguimiento de ESTE teléfono.
+ *
+ * Es la única forma de que la oficina sepa el motivo EXACTO por el que alguien
+ * no geolocaliza —sobre todo el permiso "Permitir siempre", que desde el
+ * servidor NO se ve—. Se upsertea una fila por vendedor en `seguimiento_estado`
+ * cada vez que corre `revisarSeguimiento` (login + foco + reloj de 5 min). Si el
+ * teléfono se apaga o la app se cierra, deja de reportar y la fila queda vieja
+ * (`reportado_en`): el panel lo lee como "inactivo". Todo a mejor esfuerzo: un
+ * reporte que falla no puede tumbar el seguimiento.
+ */
+async function reportarEstado(
+  habilitado: boolean,
+  flagPrendido: boolean,
+  permisoFondo: boolean,
+  enHorario: boolean,
+  rastreando: boolean,
+): Promise<void> {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const vendedorId = data.session?.user.id
+    if (!vendedorId) return
+
+    // El primer motivo que falla, en el mismo orden en que `revisarSeguimiento`
+    // decide: habilitado → flag → permiso → horario.
+    const motivo = !habilitado
+      ? 'no_habilitado'
+      : !flagPrendido
+        ? 'flag_apagado'
+        : !permisoFondo
+          ? 'sin_permiso'
+          : !enHorario
+            ? 'fuera_horario'
+            : 'ok'
+
+    await supabase.from('seguimiento_estado').upsert(
+      {
+        vendedor_id: vendedorId,
+        rastreando,
+        permiso_fondo: permisoFondo,
+        en_horario: enHorario,
+        flag: flagPrendido,
+        version_app: Application.nativeApplicationVersion ?? null,
+        motivo,
+        reportado_en: new Date().toISOString(),
+      },
+      { onConflict: 'vendedor_id' },
+    )
+  } catch {
+    // El reporte es telemetría de conveniencia; nunca puede tumbar el seguimiento.
+  }
+}
+
+/**
  * Prende o apaga el seguimiento según el flag del vendedor Y el horario laboral.
  *
  * Debe rastrear = habilitado + flag `seguimiento_24_7` + estamos DENTRO del
@@ -339,14 +393,22 @@ export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
   const activo = await seguimientoActivo()
   // El horario sólo importa si el vendedor tiene el flag: el `&&` evita la
   // consulta de config para la gran mayoría que no lo tiene.
-  const tieneFlag = habilitado && (await seguimiento24_7Prendido())
-  const horario = tieneFlag ? await horarioDeSeguimiento() : null
-  const debe = tieneFlag && horario !== null && enHorarioDeSeguimiento(new Date(), horario)
+  const flagPrendido = habilitado && (await seguimiento24_7Prendido())
+  const horario = flagPrendido ? await horarioDeSeguimiento() : null
+  const enHorario = horario !== null && enHorarioDeSeguimiento(new Date(), horario)
+  const debe = flagPrendido && enHorario
+  // El permiso "siempre" se lee UNA vez y se reusa (para el reporte al panel y
+  // para decidir el arranque): dos lecturas del mismo dato no agregan nada.
+  const permisoFondo = await permisoDeFondo()
+
+  // Le avisa al panel POR QUÉ este teléfono (no) geolocaliza. Lo más valioso es
+  // el permiso, que el servidor no puede ver. Ver tabla `seguimiento_estado`.
+  await reportarEstado(habilitado, flagPrendido, permisoFondo, enHorario, activo)
 
   if (debe && !activo) {
     // Sin el permiso "siempre" no se puede: se pide aparte (al loguearse) y acá
     // sólo se arranca cuando ya está concedido.
-    if (!(await permisoDeFondo())) return
+    if (!permisoFondo) return
     const { data } = await supabase.auth.getSession()
     const vendedorId = data.session?.user.id
     if (!vendedorId) return
@@ -365,20 +427,28 @@ export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
 }
 
 /**
- * Pide el permiso "permitir siempre" una vez, para que el 24/7 pueda andar.
+ * Pide el permiso "permitir siempre", para que el seguimiento pueda andar.
  *
  * Sólo lo pide a quien TIENE el flag prendido (no se le pide a toda la flota el
- * permiso más invasivo de Android por una función que no usan). Se llama al
- * loguearse. Si ya está concedido, o ya se preguntó una vez en este teléfono, no
- * molesta de nuevo.
+ * permiso más invasivo de Android por una función que no usan) y sólo si todavía
+ * falta. Se llama al loguearse / al volver la app al frente.
+ *
+ * Reintenta COMO MÁXIMO una vez por día mientras siga faltando. Antes se
+ * preguntaba UNA sola vez por instalación: si el vendedor lo negaba una vez, no
+ * se le volvía a pedir y no se lo geolocalizaba nunca más, en silencio. (Android
+ * igual deja de mostrar el cartel tras un par de rechazos; para ese caso el
+ * panel ahora muestra "falta permiso" y la oficina se lo pide a mano.)
  */
 const CLAVE_PIDIO_PERMISO = 'woodtools.pidio_permiso_24_7'
 export async function pedirPermisoDeSeguimientoSiFalta(): Promise<void> {
   try {
     if (!(await seguimiento24_7Prendido())) return
     if (await permisoDeFondo()) return
-    if (await cacheLocal.getItem(CLAVE_PIDIO_PERMISO)) return
-    await cacheLocal.setItem(CLAVE_PIDIO_PERMISO, '1')
+    // Una vez por día como mucho (no en cada arranque ni cada 5 min): se guarda
+    // la FECHA del último pedido en lugar de un simple "ya pregunté".
+    const hoy = fechaLocalISO(new Date())
+    if ((await cacheLocal.getItem(CLAVE_PIDIO_PERMISO)) === hoy) return
+    await cacheLocal.setItem(CLAVE_PIDIO_PERMISO, hoy)
     await pedirPermisosUbicacion()
     // El arranque queda a cargo de `revisarSeguimiento`, que el llamador corre
     // justo después: así no se dispara dos veces.

@@ -74,6 +74,23 @@ interface PosActual {
   en_recorrido: boolean
 }
 
+/**
+ * El reporte que sube el PROPIO teléfono (tabla `seguimiento_estado`). Da el
+ * motivo EXACTO —sobre todo el permiso—, que el servidor no puede ver. Sólo lo
+ * traen las apps nuevas; para las demás se cae a la inferencia.
+ */
+interface ReporteSeguimiento {
+  vendedor_id: string
+  motivo: string
+  permiso_fondo: boolean
+  rastreando: boolean
+  version_app: string | null
+  reportado_en: string
+}
+
+/** Un reporte del teléfono más viejo que esto ya no se cree (la app se cerró). */
+const REPORTE_FRESCO_MIN = 15
+
 type ColorPastilla = 'verde' | 'azul' | 'ambar' | 'roja' | 'gris'
 type Severidad = 'ok' | 'aviso' | 'problema' | 'neutro'
 
@@ -103,10 +120,30 @@ function diagnosticar(
   flag: boolean,
   disp: Dispositivo | null,
   pos: PosActual | null,
+  reporte: ReporteSeguimiento | null,
   ahoraMs: number,
   dentroDeHorario: boolean,
 ): Diagnostico {
   const minDesde = pos ? Math.floor((ahoraMs - new Date(pos.actualizado_en).getTime()) / 60_000) : null
+  // El teléfono reportó hace poco: su motivo es EXACTO, no inferido. Un reporte
+  // viejo (la app se cerró) no se cree y se cae a la inferencia.
+  const reporteVivo =
+    reporte !== null && ahoraMs - new Date(reporte.reportado_en).getTime() < REPORTE_FRESCO_MIN * 60_000
+      ? reporte
+      : null
+
+  // El permiso lo confirma el propio teléfono: es lo más valioso del reporte,
+  // porque desde el servidor no se ve. Gana por encima de toda inferencia.
+  if (reporteVivo && reporteVivo.motivo === 'sin_permiso') {
+    return {
+      estado: 'Sin permiso',
+      color: 'roja',
+      severidad: 'problema',
+      detalle:
+        'El teléfono confirma que le falta el permiso de Ubicación en "Permitir siempre". ' +
+        'Activalo en Ajustes → Apps → WoodTools → Permisos → Ubicación → "Permitir siempre".',
+    }
+  }
   const apk = disp?.version_app ?? null
   const apkVieja = apk ? versionAtrasada(apk, APK_MINIMA) : false
   // "Se usó hoy" = inició sesión o mandó una señal en el día local de hoy. Un
@@ -188,9 +225,14 @@ function diagnosticar(
 
   // App al día, con flag, en horario, pero no manda ubicación. El sospechoso
   // número uno es el permiso "Permitir siempre" (no se puede ver desde acá).
-  const pista = usadoHoy
-    ? ' El teléfono se usó hoy, así que está prendido: lo más probable es el permiso de ubicación.'
-    : ' No registramos actividad de la app en el día: puede estar apagado o la app sin abrir.'
+  // Si el teléfono reportó y el permiso está OK, el problema NO es el permiso:
+  // es la señal o que Android cortó el GPS. Si no reportó, se infiere por el uso.
+  const pista =
+    reporteVivo && reporteVivo.permiso_fondo
+      ? ' El teléfono confirma que el permiso está bien: el problema es la señal o que Android cortó el GPS en segundo plano.'
+      : usadoHoy
+        ? ' El teléfono se usó hoy, así que está prendido: lo más probable es el permiso de ubicación.'
+        : ' No registramos actividad de la app en el día: puede estar apagado o la app sin abrir.'
   return {
     estado: 'No geolocaliza',
     color: 'roja',
@@ -252,6 +294,12 @@ export function PaginaEstadoSeguimiento() {
         .select('vendedor_id, actualizado_en, bateria_pct, velocidad_mps, activo, en_recorrido')
       if (e3) throw e3
 
+      // Lo que el propio teléfono reporta (apps nuevas): motivo exacto.
+      const { data: reportes, error: e4 } = await supabase
+        .from('seguimiento_estado')
+        .select('vendedor_id, motivo, permiso_fondo, rastreando, version_app, reportado_en')
+      if (e4) throw e4
+
       // El dispositivo más reciente de cada perfil (ya viene ordenado desc).
       const dispPorPerfil = new Map<string, Dispositivo>()
       for (const d of (disps ?? []) as Dispositivo[]) {
@@ -259,8 +307,10 @@ export function PaginaEstadoSeguimiento() {
       }
       const posPorVendedor = new Map<string, PosActual>()
       for (const p of (poss ?? []) as PosActual[]) posPorVendedor.set(p.vendedor_id, p)
+      const reportePorVendedor = new Map<string, ReporteSeguimiento>()
+      for (const r of (reportes ?? []) as ReporteSeguimiento[]) reportePorVendedor.set(r.vendedor_id, r)
 
-      return { perfiles: (perfiles ?? []) as FilaCruda[], dispPorPerfil, posPorVendedor }
+      return { perfiles: (perfiles ?? []) as FilaCruda[], dispPorPerfil, posPorVendedor, reportePorVendedor }
     },
   })
 
@@ -270,7 +320,8 @@ export function PaginaEstadoSeguimiento() {
       // `perfiles.id` ES el `vendedor_id` de posiciones_actuales (misma clave).
       const disp = data?.dispPorPerfil.get(p.id) ?? null
       const pos = data?.posPorVendedor.get(p.id) ?? null
-      const diag = diagnosticar(!!p.seguimiento_24_7, disp, pos, ahoraMs, dentroDeHorario)
+      const reporte = data?.reportePorVendedor.get(p.id) ?? null
+      const diag = diagnosticar(!!p.seguimiento_24_7, disp, pos, reporte, ahoraMs, dentroDeHorario)
       return { perfil: p, disp, pos, diag }
     })
     // Primero lo que hay que arreglar; dentro de cada grupo, por código.
@@ -355,9 +406,9 @@ export function PaginaEstadoSeguimiento() {
       </section>
 
       <p style={{ marginTop: 14, color: 'var(--tinta-tenue)', fontSize: 12, maxWidth: 760 }}>
-        El permiso de ubicación del teléfono no se puede ver desde la oficina: cuando la app está al día pero
-        no manda nada, es el motivo más probable, pero no es certeza. Para tenerlo exacto el teléfono tendría
-        que reportarlo (lo podemos agregar en la próxima versión de la app).
+        Los teléfonos con la app nueva confirman solos el permiso y el estado; para los demás, el motivo se
+        infiere con lo que el servidor puede ver (versión, última señal, último ingreso), así que "falta
+        permiso" es lo más probable, no certeza.
       </p>
     </>
   )
