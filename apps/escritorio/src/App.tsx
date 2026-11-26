@@ -22,6 +22,7 @@ import { PaginaColaImpresion } from './paginas/ColaImpresion'
 import { PaginaIngreso } from './paginas/Ingreso'
 import { PaginaLugaresEntregaACargar } from './paginas/LugaresEntregaACargar'
 import { PaginaMapaClientes } from './paginas/MapaClientes'
+import { PaginaEstadoSeguimiento } from './paginas/EstadoSeguimiento'
 import { PaginaMapaEnVivo } from './paginas/MapaEnVivo'
 import { PaginaModificacionesClientes } from './paginas/ModificacionesClientes'
 import { PaginaNotasPedido } from './paginas/NotasPedido'
@@ -73,6 +74,11 @@ export function App() {
       <Navigate to="/" replace />
     )
 
+  // El diagnóstico de geolocalización es una pantalla de depuración para los
+  // teléfonos de prueba: la ven sólo las cuentas 27 y 12 (como el reporte de
+  // tiempos, que hoy también es 27/12). No entra al catálogo de permisos.
+  const ve27o12 = sesion.perfil.codigo_vendedor === '27' || sesion.perfil.codigo_vendedor === '12'
+
   return (
     <ProveedorAgenteImpresion>
     <ProveedorConsola
@@ -87,6 +93,7 @@ export function App() {
         puedeVer={permisos.puedeVer}
         esAdmin={sesion.esAdmin}
         veReporteTiempos={!!sesion.perfil.ve_reporte_tiempos}
+        ve27o12={ve27o12}
         alSalir={sesion.salir}
       />
 
@@ -149,6 +156,10 @@ export function App() {
           <Route path="/cobranzas" element={gate('panel_cobranzas', <PaginaCobranzasVendedores esAdmin={sesion.esAdmin} />)} />
           <Route path="/rol-maestro" element={gate('panel_rol_maestro', <PaginaRolMaestro soloLectura={!sesion.esAdmin} />)} />
           <Route path="/mapa" element={gate('panel_mapa_en_vivo', <PaginaMapaEnVivo />)} />
+          <Route
+            path="/estado-seguimiento"
+            element={ve27o12 ? <PaginaEstadoSeguimiento /> : <Navigate to="/" replace />}
+          />
           <Route path="/clientes-mapa" element={gate('panel_mapa_clientes', <PaginaMapaClientes />)} />
           <Route path="/problemas" element={gate('panel_problemas', <PaginaProblemas soloLectura={!sesion.esAdmin} />)} />
           <Route
@@ -184,6 +195,7 @@ function BarraLateral({
   puedeVer,
   esAdmin,
   veReporteTiempos,
+  ve27o12,
   alSalir,
 }: {
   nombre: string
@@ -191,6 +203,7 @@ function BarraLateral({
   puedeVer: (clave: ClaveFuncionPanel) => boolean
   esAdmin: boolean
   veReporteTiempos: boolean
+  ve27o12: boolean
   alSalir: () => void
 }) {
   // El globo rojo sobre "Usuarios" es lo que hace que las altas pendientes no
@@ -388,10 +401,12 @@ function BarraLateral({
     permiso?: ClaveFuncionPanel
     soloAdmin?: boolean
     soloReporteTiempos?: boolean
+    solo27o12?: boolean
   }> = [
     { a: '/', icono: '▦', texto: 'Tablero' },
     { a: '/reporte-tiempos', icono: '⏱', texto: 'Reporte de tiempos', soloReporteTiempos: true },
     { a: '/mapa', icono: '◉', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
+    { a: '/estado-seguimiento', icono: '📡', texto: 'Estado de geolocalización', solo27o12: true },
     { a: '/clientes-mapa', icono: '🗺', texto: 'Mapa', permiso: 'panel_mapa_clientes' },
     { a: '/notas', icono: '🧾', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
     { a: '/cola-impresion', icono: '🖨', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
@@ -417,9 +432,11 @@ function BarraLateral({
       ? esAdmin
       : e.soloReporteTiempos
         ? veReporteTiempos
-        : e.permiso
-          ? puedeVer(e.permiso)
-          : true,
+        : e.solo27o12
+          ? ve27o12
+          : e.permiso
+            ? puedeVer(e.permiso)
+            : true,
   )
 
   return (
