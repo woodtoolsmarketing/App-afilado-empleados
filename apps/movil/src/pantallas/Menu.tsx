@@ -7,7 +7,10 @@ import { BarraPanel, Pantalla, Panel } from '../componentes/Pantalla'
 import { Encabezado } from '../componentes/Encabezado'
 import { usarSesion, VERSION_APP } from '../nucleo/sesion'
 import { obtenerResumenDeHoy } from '../servicios/jornada'
-import { notasPendientes as listarNotasPendientes } from '../servicios/notasPedido'
+import {
+  notasPendientes as listarNotasPendientes,
+  retirosParaAprobar,
+} from '../servicios/notasPedido'
 import { usarPermisos } from '../servicios/permisos'
 import type { PropsPantalla } from '../navegacion/tipos'
 import { hojaDeTema } from '../nucleo/tema'
@@ -47,6 +50,16 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
   })
   const notasPendientes = notas?.length
 
+  // #2: los retiros esperando la firma. Sólo lo consulta quien autoriza (Ariel);
+  // para el resto la RPC devuelve [] igual, pero ni se pregunta.
+  const { data: retiros } = useQuery({
+    queryKey: ['retiros-para-aprobar'],
+    queryFn: retirosParaAprobar,
+    enabled: !!perfil && perfil.aprueba_retiros === true,
+    refetchOnWindowFocus: true,
+  })
+  const retirosPendientes = retiros?.length
+
   return (
     <Pantalla>
       <Encabezado />
@@ -83,6 +96,22 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
                   : 'Sin notas pendientes'
             }
             alTocar={() => navigation.navigate('NotasPedido')}
+          />
+        ) : null}
+
+        {/* #2: sólo para quien autoriza retiros (Ariel). Muestra cuántos esperan
+            la firma. Lo esconde el resto (aprueba_retiros). */}
+        {perfil?.aprueba_retiros ? (
+          <BotonMenu
+            titulo="RETIROS PARA AUTORIZAR"
+            subtitulo={
+              retirosPendientes === undefined
+                ? undefined
+                : retirosPendientes > 0
+                  ? `${retirosPendientes} esperando tu firma`
+                  : 'Nada esperando'
+            }
+            alTocar={() => navigation.navigate('RetirosParaAprobar')}
           />
         ) : null}
 

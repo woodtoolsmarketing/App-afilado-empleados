@@ -22,6 +22,7 @@ import {
   encolarImpresion,
   marcarImpresas,
   notasPendientes,
+  pedirAutorizacionRetiro,
   sePuedeCorregir,
   type NotaResumen,
 } from '../servicios/notasPedido'
@@ -64,13 +65,19 @@ export function PantallaNotasPendientes({ navigation }: PropsPantalla<'NotasPend
 
   const todas = notas ?? []
   const seleccionadas = todas.filter((n) => elegidas.has(n.id))
+  // Una nota de retiro (#2: aprobacion != null) NO se imprime por acá: va por la
+  // autorización de la oficina. En 'esperando'/'rechazada' todavía no debe salir,
+  // y la 'aprobada' ya quedó en la cola de la oficina (la imprime la PC de allá).
+  // Se excluye del objetivo de impresión para que ni "imprimir todas" ni "mandar
+  // a la oficina" la toquen; igual sigue listada, con su pastilla de estado.
+  const esRetiro = (n: NotaResumen) => n.aprobacion != null
   // Sin selección explícita, "imprimir todas" manda sólo lo que todavía no salió
   // en papel. Las notas de cliente nuevo quedan en 'pendiente_cliente' con
   // `impresa_en` puesto (no cambian de estado, para no salir de la cola de
   // Administración): sin este filtro se reimprimían cada día. Una ya impresa se
   // reimprime sólo si el vendedor la elige a mano.
-  const noImpresas = todas.filter((n) => !n.impresa_en)
-  const objetivo = seleccionadas.length > 0 ? seleccionadas : noImpresas
+  const noImpresas = todas.filter((n) => !n.impresa_en && !esRetiro(n))
+  const objetivo = (seleccionadas.length > 0 ? seleccionadas : noImpresas).filter((n) => !esRetiro(n))
   const hayParaImprimir = objetivo.length > 0
 
   // El buscador sólo filtra lo que se ve en la lista, para encontrar una nota
@@ -142,6 +149,20 @@ export function PantallaNotasPendientes({ navigation }: PropsPantalla<'NotasPend
       ],
     )
   }
+
+  /**
+   * Volver a pedir autorización de una nota de retiro rechazada (#2): tras
+   * corregir lo que la oficina objetó, el vendedor la vuelve a mandar a autorizar
+   * (queda 'esperando' de nuevo y le llega el aviso a quien autoriza).
+   */
+  const volverAPedir = useMutation({
+    mutationFn: (id: string) => pedirAutorizacionRetiro([id]),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ['notas-pendientes'] })
+      Alert.alert('Enviado a autorizar', 'Le avisamos de nuevo a la oficina. Queda esperando la firma.')
+    },
+    onError: (e: Error) => Alert.alert('No se pudo pedir la autorización', e.message),
+  })
 
   const confirmar = useMutation({
     mutationFn: (ids: string[]) => marcarImpresas(ids),
@@ -369,6 +390,8 @@ export function PantallaNotasPendientes({ navigation }: PropsPantalla<'NotasPend
                 // La mutación es compartida por todas las filas: el spinner va
                 // sólo en la que se está eliminando.
                 eliminando={eliminar.isPending && eliminar.variables === n.id}
+                alVolverAPedir={() => volverAPedir.mutate(n.id)}
+                pidiendoAutorizacion={volverAPedir.isPending && volverAPedir.variables === n.id}
               />
             ))}
 
@@ -479,6 +502,8 @@ function FilaNota({
   alCorregir,
   alEliminar,
   eliminando,
+  alVolverAPedir,
+  pidiendoAutorizacion,
 }: {
   nota: NotaResumen
   elegida: boolean
@@ -487,6 +512,8 @@ function FilaNota({
   alCorregir: () => void
   alEliminar: () => void
   eliminando: boolean
+  alVolverAPedir: () => void
+  pidiendoAutorizacion: boolean
 }) {
   const { colores } = usarTema()
   const estilos = usarEstilos()
@@ -531,11 +558,24 @@ function FilaNota({
             />
           ) : null}
           {sinNumero ? <Pastilla texto="ESPERA CÓD. CLIENTE" color={colores.ambarOscuro} /> : null}
+          {/* #2: estado de la autorización del retiro. */}
+          {nota.aprobacion === 'esperando' ? (
+            <Pastilla texto="ESPERANDO AUTORIZACIÓN" color={colores.ambarOscuro} />
+          ) : nota.aprobacion === 'aprobada' ? (
+            <Pastilla texto="AUTORIZADA" color={colores.verde} />
+          ) : nota.aprobacion === 'rechazada' ? (
+            <Pastilla texto="RETIRO RECHAZADO" color={colores.rojo} />
+          ) : null}
           {nota.total ? (
             <Text style={estilos.total}>{formatearPesos(Number(nota.total))}</Text>
           ) : null}
           <Text style={estilos.hora}>{formatearHora(nota.creado_en)}</Text>
         </View>
+        {/* El motivo del rechazo, para que el vendedor sepa qué corregir antes de
+            volver a pedir la autorización (o si conviene eliminar la nota). */}
+        {nota.aprobacion === 'rechazada' && nota.aprobacion_motivo ? (
+          <Text style={estilos.motivoRechazo}>Rechazada: {nota.aprobacion_motivo}</Text>
+        ) : null}
       </Pressable>
 
       {/*
@@ -549,6 +589,27 @@ function FilaNota({
       */}
       {sePuedeCorregir(nota.estado, nota.impresa_en) ? (
         <View style={estilos.acciones}>
+          {/* #2: una nota de retiro RECHAZADA se puede corregir y volver a pedir
+              autorización (↻), o eliminar. El ↻ sólo aparece en las rechazadas. */}
+          {nota.aprobacion === 'rechazada' ? (
+            <Pressable
+              onPress={alVolverAPedir}
+              disabled={eliminando || pidiendoAutorizacion}
+              accessibilityRole="button"
+              accessibilityLabel={`Volver a pedir autorización de la nota ${nota.numero ?? 'pendiente'}`}
+              style={({ pressed }) => [
+                estilos.botonFila,
+                pressed && estilos.botonFilaTocado,
+                (eliminando || pidiendoAutorizacion) && estilos.botonFilaApagado,
+              ]}
+            >
+              {pidiendoAutorizacion ? (
+                <ActivityIndicator size="small" />
+              ) : (
+                <Text style={estilos.reintentarTexto}>↻</Text>
+              )}
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={alCorregir}
             disabled={eliminando}
@@ -658,6 +719,12 @@ const usarEstilos = hojaDeTema((t) => ({
     flexWrap: 'wrap',
     marginTop: 3,
   },
+  motivoRechazo: {
+    fontFamily: t.tipografia.familia.liviana,
+    fontSize: t.tipografia.tamano.micro,
+    color: t.colores.rojo,
+    marginTop: 3,
+  },
   total: {
     fontFamily: t.tipografia.familia.fuerte,
     fontSize: t.tipografia.tamano.xs,
@@ -703,5 +770,10 @@ const usarEstilos = hojaDeTema((t) => ({
     fontFamily: t.tipografia.familia.fuerte,
     fontSize: t.tipografia.tamano.lg,
     color: t.colores.rojo,
+  },
+  reintentarTexto: {
+    fontFamily: t.tipografia.familia.fuerte,
+    fontSize: t.tipografia.tamano.lg,
+    color: t.colores.verdeOscuro,
   },
 }))

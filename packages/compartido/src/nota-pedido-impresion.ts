@@ -20,6 +20,7 @@
  */
 
 import { formatearMoneda, type Moneda } from './catalogo'
+import { FIRMA_ARIEL_SOSA } from './firma-autorizacion'
 import { LOGO_WOODTOOLS } from './logo'
 import {
   aNumero,
@@ -174,6 +175,22 @@ export interface NotaParaImprimir {
    * fecha, la nota se contesta sola.
    */
   fecha_entrega_dia?: string
+
+  /**
+   * Autorización del "se retira el día de hoy" (#2). Sólo viene cuando quien
+   * autoriza retiros (hoy Ariel) la aprobó: el ORIGINAL sale con su firma, el
+   * texto "Autorizado por …" y la fecha y hora exacta en el pie. Sin esto el pie
+   * es el de siempre (las dos líneas de firma a mano). El duplicado del taller no
+   * la lleva.
+   */
+  autorizacion?: {
+    /** Quién autorizó: "Ariel Sosa". */
+    por: string
+    /** Cuándo, ya escrito: "27/11/2026 14:35". */
+    fecha: string
+    /** La firma en data URI. Por defecto la de Ariel, embebida en el paquete. */
+    firma?: string
+  }
 }
 
 export interface OpcionesImpresion {
@@ -765,6 +782,19 @@ export function generarHtmlNotaPedido(
           <tr><td>Hora</td></tr>
         </table>`
 
+  // El sello de autorización del retiro (#2): sólo en el ORIGINAL, y sólo cuando
+  // quien autoriza aprobó. Va arriba de las firmas a mano, con la firma estampada,
+  // el "Autorizado por …" y la fecha y hora exacta.
+  const sello =
+    !esDuplicado && nota.autorizacion
+      ? `<div class="autorizacion">
+        <img class="firma-aut" src="${escapar(nota.autorizacion.firma ?? FIRMA_ARIEL_SOSA)}" alt="">
+        <div class="autorizacion-txt">Autorizado por <strong>${escapar(
+          nota.autorizacion.por,
+        )}</strong><br><span class="autorizacion-fecha">${escapar(nota.autorizacion.fecha)}</span></div>
+      </div>`
+      : ''
+
   // El duplicado reemplaza el bloque de firmas por el talón desprendible. Los
   // recuadros de depósito ya no van acá: subieron al costado de la tabla
   // comercial, que es donde están en el talonario de papel.
@@ -774,9 +804,12 @@ export function generarHtmlNotaPedido(
         <div class="talon-medio"></div>
         ${cajaDeposito}
       </div>`
-    : `<div class="firmas">
-        <div><div class="linea"></div>Conforme del Vendedor</div>
-        <div><div class="linea"></div>Retira el Vendedor</div>
+    : `<div class="pie-original">
+        ${sello}
+        <div class="firmas">
+          <div><div class="linea"></div>Conforme del Vendedor</div>
+          <div><div class="linea"></div>Retira el Vendedor</div>
+        </div>
       </div>`
 
   /**
@@ -1028,7 +1061,10 @@ html {
 /* El bloque de firmas se va al pie. El aire de arriba es suyo y no sobrante:
    con las tablas repartiéndose todo lo que queda, dejarlo librado al sobrante
    pegaba las líneas de firma contra el borde de la hoja. */
-.firmas { margin-top: auto; padding-top: 2mm; }
+/* El pie del original (sello de autorización + firmas) se va al fondo de la
+   hoja; antes ese margin-top:auto lo tenía .firmas, que ahora vive adentro. */
+.pie-original { margin-top: auto; }
+.firmas { padding-top: 2mm; }
 
 .nota table { border-collapse: collapse; width: 100%; }
 .nota td, .nota th { border: 1px solid #000; padding: 1.5px 3px; }
@@ -1306,6 +1342,14 @@ html {
 
 .firmas { display: flex; justify-content: space-around; text-align: center; }
 .firmas .linea { border-top: 1px dotted #000; width: 55mm; margin: 0 auto 2px; }
+
+/* Sello de autorización del retiro (#2): la firma estampada a la izquierda y el
+   "Autorizado por …" con la fecha a la derecha. Sólo aparece en las notas que
+   quien autoriza aprobó, así que el alto que ocupa no afecta a las demás. */
+.autorizacion { display: flex; align-items: center; gap: 4mm; padding: 1mm 4mm 0; }
+.firma-aut { height: 14mm; max-width: 72mm; object-fit: contain; }
+.autorizacion-txt { font-size: 9.5pt; line-height: 1.25; }
+.autorizacion-fecha { font-size: 8.5pt; }
 
 .deposito { display: flex; justify-content: flex-end; gap: 4mm; margin-top: 2mm; }
 .caja { width: 52mm; }
@@ -1767,7 +1811,27 @@ export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImpr
     // que no puedan discrepar.
     fecha_entrega: entrega ? entrega.toLocaleDateString('es-AR') : undefined,
     fecha_entrega_dia: entrega ? DIAS_DE_LA_SEMANA[entrega.getDay()] : undefined,
+    // Autorización del retiro (#2): sólo cuando quien autoriza aprobó. Pone la
+    // firma estampada, el "Autorizado por …" y la fecha y hora exacta en el pie
+    // del ORIGINAL. El nombre sale del perfil que aprobó si vino en la fila; si no,
+    // el único que autoriza hoy (Ariel), que es de quien es la firma embebida.
+    autorizacion:
+      nota.aprobacion === 'aprobada'
+        ? {
+            por:
+              (nota.aprobador?.nombre_completo as string | undefined)?.trim() || 'Ariel Sosa',
+            fecha: nota.aprobacion_en ? fechaHoraLocal(new Date(nota.aprobacion_en)) : '',
+          }
+        : undefined,
   }
+}
+
+/** "27/11/2026 14:35" en hora local (Argentina, sin horario de verano). */
+function fechaHoraLocal(d: Date): string {
+  const p2 = (n: number) => String(n).padStart(2, '0')
+  return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(
+    d.getMinutes(),
+  )}`
 }
 
 /**

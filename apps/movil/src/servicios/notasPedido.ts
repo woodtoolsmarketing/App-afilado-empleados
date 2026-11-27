@@ -1232,10 +1232,21 @@ export interface NotaResumen {
   servicios: TipoServicio[]
   /** Cuándo salió por la impresora. Null en las que siguen pendientes. */
   impresa_en?: string | null
+  /**
+   * Estado de autorización del retiro (#2): null = nota normal; 'esperando' =
+   * pidió autorización y espera a Ariel; 'aprobada'; 'rechazada'. Decide la
+   * pastilla de la lista y las acciones (modificar/eliminar) de una rechazada.
+   */
+  aprobacion?: EstadoAprobacion | null
+  /** El motivo que escribió quien la rechazó, para mostrárselo al vendedor. */
+  aprobacion_motivo?: string | null
 }
 
+/** Estado de autorización de un retiro (#2). */
+export type EstadoAprobacion = 'esperando' | 'aprobada' | 'rechazada'
+
 const COLUMNAS_RESUMEN =
-  'id, numero, vendedor_numero, tipo_nota, estado, cliente_codigo, cliente_nombre, total, creado_en, servicios, impresa_en'
+  'id, numero, vendedor_numero, tipo_nota, estado, cliente_codigo, cliente_nombre, total, creado_en, servicios, impresa_en, aprobacion, aprobacion_motivo'
 
 export async function notasPendientes(): Promise<NotaResumen[]> {
   // Sólo las del usuario logueado. La RLS deja ver todo a quien `puede_ver_todo()`
@@ -1496,4 +1507,75 @@ export async function preciosEspecialesDe(
   })
   if (error) throw error
   return (data ?? []) as PrecioEspecial[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Autorización del retiro ("se retira el día de hoy", #2)
+//
+// El vendedor marca una nota recién creada para retiro: queda ESPERANDO y no se
+// imprime hasta que quien autoriza (hoy Ariel) la aprueba. Al aprobar, la nota
+// sale con la firma y va sola a la cola de la oficina; al rechazar, el vendedor
+// la modifica o la elimina.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Pide autorización de retiro para las notas recién creadas: las deja en
+ * 'esperando' y le avisa a quien autoriza. El aviso es un agregado —si no hay
+ * señal o el que autoriza no tiene push, la nota igual queda esperando y aparece
+ * en su lista de retiros—, así que su error no voltea el pedido.
+ */
+export async function pedirAutorizacionRetiro(notaIds: string[]): Promise<void> {
+  const { data: retiroId, error } = await supabase.rpc('marcar_retira_hoy', {
+    p_nota_ids: notaIds,
+  })
+  if (error) {
+    if (error.code === 'P0001') throw new Error(error.message)
+    throw error
+  }
+  try {
+    await supabase.functions.invoke('pedir-aprobacion-retiro', {
+      body: { retiroId },
+      headers: { Authorization: `Bearer ${await tokenDeSesion()}` },
+    })
+  } catch {
+    /* el aviso es best-effort: la nota ya quedó esperando */
+  }
+}
+
+/** Un retiro esperando autorización, con sus notas, para que quien autoriza decida. */
+export interface RetiroParaAprobar {
+  retiro_id: string
+  creado_en: string
+  vendedor_nombre: string
+  cliente_nombre: string
+  total: number
+  notas: Array<{ id: string; numero: number | null; total: number | null }>
+}
+
+/** Los retiros esperando autorización (vacío para quien no autoriza). */
+export async function retirosParaAprobar(): Promise<RetiroParaAprobar[]> {
+  const { data, error } = await supabase.rpc('retiros_para_aprobar')
+  if (error) throw error
+  return (data ?? []) as RetiroParaAprobar[]
+}
+
+/** Autoriza un retiro: la nota sale con la firma y va a la cola de la oficina. */
+export async function aprobarRetiro(retiroId: string): Promise<void> {
+  const { error } = await supabase.rpc('aprobar_retiro', { p_retiro_id: retiroId })
+  if (error) {
+    if (error.code === '42501') throw new Error('No tenés permiso para autorizar retiros.')
+    throw error
+  }
+}
+
+/** Rechaza un retiro, con un motivo que ve el vendedor. */
+export async function rechazarRetiro(retiroId: string, motivo: string): Promise<void> {
+  const { error } = await supabase.rpc('rechazar_retiro', {
+    p_retiro_id: retiroId,
+    p_motivo: motivo,
+  })
+  if (error) {
+    if (error.code === '42501') throw new Error('No tenés permiso para autorizar retiros.')
+    throw error
+  }
 }

@@ -302,6 +302,12 @@ export interface Perfil {
    * aplica a admin/supervisor: ellos imprimen siempre.
    */
   imprime_cobranzas: boolean
+  /**
+   * Si este perfil puede AUTORIZAR los retiros ("se retira el día de hoy", #2):
+   * cuando un vendedor marca una nota para retiro, le llega para aprobarla o
+   * rechazarla, y al aprobar la nota sale con su firma. Hoy sólo lo tiene Ariel.
+   */
+  aprueba_retiros: boolean
   telefono: string | null
   foto_url: string | null
   origen_lat: number | null

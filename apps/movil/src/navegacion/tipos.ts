@@ -256,6 +256,13 @@ export type ParametrosApp = {
   NotasImpresas: undefined
   HistorialNotas: undefined
   DetalleNota: { notaId: string }
+  /**
+   * #2: los retiros ("se retira el día de hoy") esperando autorización, para
+   * quien autoriza (hoy Ariel). Aprueba —la nota sale con su firma y va a la
+   * cola de la oficina— o rechaza con un motivo. El menú la esconde para el resto
+   * y la lista viene vacía igual (la RPC la gatea).
+   */
+  RetirosParaAprobar: undefined
   /** Lo que va a salir en papel, antes de mandarlo a la impresora. */
   VistaPrevia: {
     notaIds: string[]
