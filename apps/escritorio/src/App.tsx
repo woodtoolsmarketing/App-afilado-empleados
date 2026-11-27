@@ -23,6 +23,7 @@ import { PaginaIngreso } from './paginas/Ingreso'
 import { PaginaLugaresEntregaACargar } from './paginas/LugaresEntregaACargar'
 import { PaginaMapaClientes } from './paginas/MapaClientes'
 import { PaginaBackup } from './paginas/Backup'
+import { PaginaEstadisticas } from './paginas/Estadisticas'
 import { PaginaEstadoSeguimiento } from './paginas/EstadoSeguimiento'
 import { PaginaMapaEnVivo } from './paginas/MapaEnVivo'
 import { PaginaModificacionesClientes } from './paginas/ModificacionesClientes'
@@ -112,6 +113,7 @@ export function App() {
             path="/backup"
             element={sesion.esAdmin ? <PaginaBackup /> : <Navigate to="/" replace />}
           />
+          <Route path="/estadisticas" element={<PaginaEstadisticas />} />
           {/* La cola de pedidos de edición de clientes: sólo el admin aprueba. */}
           <Route
             path="/permisos-edicion"
@@ -413,6 +415,7 @@ function BarraLateral({
     { a: '/mapa', icono: '◉', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
     { a: '/estado-seguimiento', icono: '📡', texto: 'Estado de geolocalización', solo27o12: true },
     { a: '/clientes-mapa', icono: '🗺', texto: 'Mapa', permiso: 'panel_mapa_clientes' },
+    { a: '/estadisticas', icono: '📊', texto: 'Estadísticas' },
     { a: '/notas', icono: '🧾', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
     { a: '/cola-impresion', icono: '🖨', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
     { a: '/roles', icono: '▤', texto: 'Roles de visita', permiso: 'panel_roles_visita' },
