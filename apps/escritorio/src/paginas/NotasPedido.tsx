@@ -45,6 +45,13 @@ interface NotaFila {
   creado_en: string
   /** Cuándo salió por la impresora. El editor avisa que la copia en papel queda distinta. */
   impresa_en: string | null
+  /**
+   * #2: estado de la autorización del retiro ("se retira hoy"). null = nota
+   * normal. 'esperando'/'rechazada' NO se imprimen (todavía no se autorizaron);
+   * 'aprobada' sale con la firma. El botón de imprimir se bloquea en las dos
+   * primeras, para que la oficina no saque una sin la firma salteando la autorización.
+   */
+  aprobacion: 'esperando' | 'aprobada' | 'rechazada' | null
   vendedor: { nombre_completo: string; codigo_vendedor: string | null } | null
 }
 
@@ -146,7 +153,7 @@ export function PaginaNotasPedido({
       let q = supabase
         .from('notas_pedido')
         .select(
-          'id, numero, vendedor_numero, tipo_nota, estado, cliente_id, cliente_codigo, cliente_nombre, cliente_cuit, zona, servicios, total, creado_en, impresa_en, vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo, codigo_vendedor)',
+          'id, numero, vendedor_numero, tipo_nota, estado, cliente_id, cliente_codigo, cliente_nombre, cliente_cuit, zona, servicios, total, creado_en, impresa_en, aprobacion, vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo, codigo_vendedor)',
           { count: 'exact' },
         )
         .order('creado_en', { ascending: false })
@@ -514,11 +521,20 @@ export function PaginaNotasPedido({
                       {!soloLectura ? (
                         <button
                           className="chico"
-                          disabled={!puedeImprimir || imprimir.isPending}
+                          disabled={
+                            !puedeImprimir ||
+                            imprimir.isPending ||
+                            n.aprobacion === 'esperando' ||
+                            n.aprobacion === 'rechazada'
+                          }
                           title={
-                            puedeImprimir
-                              ? undefined
-                              : 'La impresión funciona sólo desde el programa de escritorio, no desde el navegador.'
+                            n.aprobacion === 'esperando'
+                              ? 'Esperando la autorización del retiro: se autoriza e imprime desde "Retiros a autorizar".'
+                              : n.aprobacion === 'rechazada'
+                                ? 'Retiro rechazado: el vendedor tiene que corregirla o eliminarla.'
+                                : puedeImprimir
+                                  ? undefined
+                                  : 'La impresión funciona sólo desde el programa de escritorio, no desde el navegador.'
                           }
                           onClick={() => {
                             setError(null)
