@@ -246,6 +246,12 @@ export function PantallaDetalleNota({ navigation, route }: PropsPantalla<'Detall
   // Anulada por Administración: se puede mirar e imprimir (con marca ANULADA en
   // el papel), pero no encolar ni cobrar.
   const anulada = estado === 'anulada'
+  // #2: una nota de retiro ("se retira hoy") NO se imprime desde acá hasta que se
+  // resuelva la autorización —ni directo ni a la oficina—, y la aprobada la imprime
+  // la oficina. Acá queda sólo-lectura con el estado; las acciones (corregir, volver
+  // a pedir, eliminar) viven en NOTAS DE PEDIDO PENDIENTES.
+  const aprobacion = n.aprobacion as 'esperando' | 'aprobada' | 'rechazada' | null | undefined
+  const esRetiroNota = aprobacion != null
 
   return (
     <Pantalla>
@@ -365,14 +371,33 @@ export function PantallaDetalleNota({ navigation, route }: PropsPantalla<'Detall
           </Aviso>
         ) : null}
 
-        {/* Mientras no salió en papel se corrige entera —cliente, renglones y
-            precios— en el mismo formulario con que se cargó. */}
-        {sePuedeCorregir(estado, n.impresa_en) ? (
-          <BotonSecundario
-            titulo="✎  CORREGIR ESTA NOTA"
-            alTocar={() => navigation.push('GenerarNota', { notaId })}
-          />
-        ) : null}
+        {esRetiroNota ? (
+          <Aviso
+            tono={aprobacion === 'rechazada' ? 'error' : 'info'}
+            titulo={
+              aprobacion === 'esperando'
+                ? 'Esperando autorización'
+                : aprobacion === 'rechazada'
+                  ? 'Retiro rechazado'
+                  : 'Retiro autorizado'
+            }
+          >
+            {aprobacion === 'esperando'
+              ? 'La marcaste "se retira el día de hoy". No se imprime desde acá hasta que la autoricen; cuando lo hagan, sale impresa con la firma por la oficina.'
+              : aprobacion === 'rechazada'
+                ? `${n.aprobacion_motivo ? `Motivo: ${n.aprobacion_motivo}. ` : ''}Desde NOTAS DE PEDIDO PENDIENTES podés corregirla y volver a pedir autorización, o eliminarla.`
+                : 'Ya la autorizaron: sale impresa con la firma y la imprime la oficina.'}
+          </Aviso>
+        ) : (
+          <>
+            {/* Mientras no salió en papel se corrige entera —cliente, renglones y
+                precios— en el mismo formulario con que se cargó. */}
+            {sePuedeCorregir(estado, n.impresa_en) ? (
+              <BotonSecundario
+                titulo="✎  CORREGIR ESTA NOTA"
+                alTocar={() => navigation.push('GenerarNota', { notaId })}
+              />
+            ) : null}
 
         {/* Eliminar una nota que se duplicó o salió mal. Mismo corte que
             corregir: sólo mientras no salió en papel. Pide confirmación. */}
@@ -428,12 +453,14 @@ export function PantallaDetalleNota({ navigation, route }: PropsPantalla<'Detall
             casi siempre— y para cuando la nota tiene que salir sí o sí igual a
             las demás: el papel lo saca la PC de la oficina, con el mismo
             tamaño de letra todas las veces. */}
-        {anulada ? null : (
-          <BotonSecundario
-            titulo="🖨  Mandar a imprimir a la oficina"
-            alTocar={() => encolar.mutate()}
-            cargando={encolar.isPending}
-          />
+            {anulada ? null : (
+              <BotonSecundario
+                titulo="🖨  Mandar a imprimir a la oficina"
+                alTocar={() => encolar.mutate()}
+                cargando={encolar.isPending}
+              />
+            )}
+          </>
         )}
 
         {/* Cobrar esta nota (una factura vieja, por ejemplo) sin estar en una
