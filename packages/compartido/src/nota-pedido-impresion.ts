@@ -783,15 +783,16 @@ export function generarHtmlNotaPedido(
         </table>`
 
   // El sello de autorización del retiro (#2): sólo en el ORIGINAL, y sólo cuando
-  // quien autoriza aprobó. Va arriba de las firmas a mano, con la firma estampada,
-  // el "Autorizado por …" y la fecha y hora exacta.
+  // quien autoriza aprobó. Va en el lugar de la firma "Retira el Vendedor" —NO
+  // sumado arriba— para no agregar alto en una hoja de alto fijo: la firma
+  // estampada, el "Autorizado por …" y la fecha y hora exacta.
   const sello =
     !esDuplicado && nota.autorizacion
-      ? `<div class="autorizacion">
+      ? `<div class="autorizado">
         <img class="firma-aut" src="${escapar(nota.autorizacion.firma ?? FIRMA_ARIEL_SOSA)}" alt="">
-        <div class="autorizacion-txt">Autorizado por <strong>${escapar(
+        <div class="autorizado-txt">Autorizado por <strong>${escapar(
           nota.autorizacion.por,
-        )}</strong><br><span class="autorizacion-fecha">${escapar(nota.autorizacion.fecha)}</span></div>
+        )}</strong><br><span class="autorizado-fecha">${escapar(nota.autorizacion.fecha)}</span></div>
       </div>`
       : ''
 
@@ -805,10 +806,9 @@ export function generarHtmlNotaPedido(
         ${cajaDeposito}
       </div>`
     : `<div class="pie-original">
-        ${sello}
         <div class="firmas">
           <div><div class="linea"></div>Conforme del Vendedor</div>
-          <div><div class="linea"></div>Retira el Vendedor</div>
+          ${sello || '<div><div class="linea"></div>Retira el Vendedor</div>'}
         </div>
       </div>`
 
@@ -1343,13 +1343,14 @@ html {
 .firmas { display: flex; justify-content: space-around; text-align: center; }
 .firmas .linea { border-top: 1px dotted #000; width: 55mm; margin: 0 auto 2px; }
 
-/* Sello de autorización del retiro (#2): la firma estampada a la izquierda y el
-   "Autorizado por …" con la fecha a la derecha. Sólo aparece en las notas que
-   quien autoriza aprobó, así que el alto que ocupa no afecta a las demás. */
-.autorizacion { display: flex; align-items: center; gap: 4mm; padding: 1mm 4mm 0; }
-.firma-aut { height: 14mm; max-width: 72mm; object-fit: contain; }
-.autorizacion-txt { font-size: 9.5pt; line-height: 1.25; }
-.autorizacion-fecha { font-size: 8.5pt; }
+/* Sello de autorización del retiro (#2): ocupa el lugar de la firma "Retira el
+   Vendedor" (una de las dos columnas de .firmas), con la firma estampada arriba y
+   el "Autorizado por …" con la fecha debajo. Al reemplazar una línea de firma —en
+   vez de sumarse— el alto extra es mínimo y no empuja la nota fuera de la hoja. */
+.autorizado { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.firma-aut { height: 11mm; max-width: 50mm; object-fit: contain; }
+.autorizado-txt { font-size: 8pt; line-height: 1.2; text-align: center; margin-top: 0.5mm; }
+.autorizado-fecha { font-size: 7.5pt; }
 
 .deposito { display: flex; justify-content: flex-end; gap: 4mm; margin-top: 2mm; }
 .caja { width: 52mm; }
