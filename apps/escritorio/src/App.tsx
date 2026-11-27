@@ -22,6 +22,7 @@ import { PaginaColaImpresion } from './paginas/ColaImpresion'
 import { PaginaIngreso } from './paginas/Ingreso'
 import { PaginaLugaresEntregaACargar } from './paginas/LugaresEntregaACargar'
 import { PaginaMapaClientes } from './paginas/MapaClientes'
+import { PaginaBackup } from './paginas/Backup'
 import { PaginaEstadoSeguimiento } from './paginas/EstadoSeguimiento'
 import { PaginaMapaEnVivo } from './paginas/MapaEnVivo'
 import { PaginaModificacionesClientes } from './paginas/ModificacionesClientes'
@@ -106,6 +107,10 @@ export function App() {
           <Route
             path="/permisos"
             element={sesion.esAdmin ? <PaginaPermisos soloLectura={false} /> : <Navigate to="/" replace />}
+          />
+          <Route
+            path="/backup"
+            element={sesion.esAdmin ? <PaginaBackup /> : <Navigate to="/" replace />}
           />
           {/* La cola de pedidos de edición de clientes: sólo el admin aprueba. */}
           <Route
@@ -421,6 +426,7 @@ function BarraLateral({
     { a: '/lugares-entrega', icono: '📦', texto: 'Lugares de entrega a cargar', globo: lugaresCrudo, permiso: 'panel_lugares_entrega_cargar' },
     { a: '/usuarios', icono: '◍', texto: 'Usuarios', globo: pendientes, permiso: 'panel_usuarios' },
     { a: '/permisos', icono: '🔒', texto: 'Permisos', soloAdmin: true },
+    { a: '/backup', icono: '💾', texto: 'Backup', soloAdmin: true },
     { a: '/a-confirmar', icono: '⚠', texto: 'A confirmar', globo: aConfirmar, permiso: 'panel_articulos_confirmar' },
     { a: '/stock', icono: '🗃', texto: 'Stock', globo: stockBajo, permiso: 'panel_stock' },
     { a: '/problemas', icono: '🛠', texto: 'Problemas', globo: problemas, permiso: 'panel_problemas' },
