@@ -96,7 +96,11 @@ export function PaginaNotasPedido({
 }) {
   const consola = usarConsola()
   const cliente = useQueryClient()
-  const [filtro, setFiltro] = useState<'todas' | 'sin_cliente' | 'pendientes'>('sin_cliente')
+  const [filtro, setFiltro] = useState<
+    'todas' | 'sin_cliente' | 'pendientes' | 'impresas' | 'entregadas'
+  >('sin_cliente')
+  const [vendedorFiltro, setVendedorFiltro] = useState<string>('todos')
+  const [diaFiltro, setDiaFiltro] = useState<string>('')
   const [busqueda, setBusqueda] = useState('')
   const [asignando, setAsignando] = useState<NotaFila | null>(null)
   const [modificando, setModificando] = useState<NotaParaEditar | null>(null)
@@ -107,18 +111,70 @@ export function PaginaNotasPedido({
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const { data: notas, isLoading } = useQuery({
-    queryKey: ['notas-pedido-panel'],
+  // Lista de vendedores para el filtro (los que hacen calle).
+  const { data: vendedores } = useQuery({
+    queryKey: ['vendedores-lista'],
     queryFn: async () => {
-      const { data, error: err } = await supabase
+      const { data } = await supabase
+        .from('perfiles')
+        .select('id, nombre_completo, codigo_vendedor')
+        .eq('estado', 'aprobado')
+        .in('rol', ['vendedor', 'tester'])
+        .order('codigo_vendedor')
+      return (data ?? []) as { id: string; nombre_completo: string; codigo_vendedor: string | null }[]
+    },
+    staleTime: 5 * 60_000,
+  })
+
+  // Cuántas esperan código de cliente, INDEPENDIENTE del filtro: el banner tiene
+  // que contarlas todas aunque estés mirando otro filtro.
+  const { data: sinClienteN = 0 } = useQuery({
+    queryKey: ['notas-sin-cliente-count'],
+    queryFn: async () => {
+      const { count } = await supabase
+        .from('notas_pedido')
+        .select('id', { count: 'exact', head: true })
+        .eq('estado', 'pendiente_cliente')
+      return count ?? 0
+    },
+    refetchInterval: 30_000,
+  })
+
+  const { data: resultado, isLoading } = useQuery({
+    queryKey: ['notas-pedido-panel', filtro, vendedorFiltro, diaFiltro],
+    queryFn: async () => {
+      let q = supabase
         .from('notas_pedido')
         .select(
           'id, numero, vendedor_numero, tipo_nota, estado, cliente_id, cliente_codigo, cliente_nombre, cliente_cuit, zona, servicios, total, creado_en, impresa_en, vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo, codigo_vendedor)',
+          { count: 'exact' },
         )
         .order('creado_en', { ascending: false })
         .limit(500)
+
+      // Filtros SERVER-SIDE: así "por día/vendedor" alcanza cualquier nota, no
+      // sólo las últimas 500 cargadas.
+      if (filtro === 'sin_cliente') q = q.eq('estado', 'pendiente_cliente')
+      else if (filtro === 'pendientes') q = q.eq('estado', 'pendiente')
+      else if (filtro === 'impresas') q = q.eq('estado', 'impresa')
+      else if (filtro === 'entregadas') q = q.eq('estado', 'entregada')
+
+      if (vendedorFiltro !== 'todos') q = q.eq('vendedor_id', vendedorFiltro)
+
+      if (diaFiltro) {
+        // El día local (Argentina, UTC-3) contra creado_en (timestamptz). Intervalo
+        // SEMIABIERTO [00:00 del día, 00:00 del día siguiente): un `.lte` a .999 dejaba
+        // un hueco de ~1 ms al final del día (creado_en se estampa al microsegundo).
+        const [y, m, d] = diaFiltro.split('-').map(Number)
+        const sig = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+        q = q
+          .gte('creado_en', `${diaFiltro}T00:00:00-03:00`)
+          .lt('creado_en', `${sig}T00:00:00-03:00`)
+      }
+
+      const { data, error: err, count } = await q
       if (err) throw err
-      return (data ?? []) as unknown as NotaFila[]
+      return { notas: (data ?? []) as unknown as NotaFila[], total: count ?? 0 }
     },
     refetchInterval: 30_000,
   })
@@ -175,25 +231,19 @@ export function PaginaNotasPedido({
     onError: (e: Error) => setError(`No se pudo imprimir: ${e.message}`),
   })
 
-  const todas = notas ?? []
-  const sinCliente = useMemo(
-    () => todas.filter((n) => n.estado === 'pendiente_cliente'),
-    [todas],
-  )
+  const todas = resultado?.notas ?? []
+  const total = resultado?.total ?? 0
 
+  // El estado/vendedor/día ya son server-side; acá sólo queda el texto.
   const visibles = useMemo(() => {
-    let base = todas
-    if (filtro === 'sin_cliente') base = sinCliente
-    if (filtro === 'pendientes') base = todas.filter((n) => n.estado === 'pendiente')
-
     const t = busqueda.trim().toLowerCase()
-    if (!t) return base
-    return base.filter((n) =>
+    if (!t) return todas
+    return todas.filter((n) =>
       `${n.numero ?? ''} ${n.cliente_codigo ?? ''} ${n.cliente_nombre} ${n.cliente_cuit ?? ''} ${n.vendedor?.nombre_completo ?? ''}`
         .toLowerCase()
         .includes(t),
     )
-  }, [todas, sinCliente, filtro, busqueda])
+  }, [todas, busqueda])
 
   const asignar = useMutation({
     mutationFn: async (p: { notaId: string; clienteId: string }) => {
@@ -208,6 +258,7 @@ export function PaginaNotasPedido({
       setMensaje('Cliente asignado. La nota ya tiene número y el vendedor la ve actualizada.')
       setAsignando(null)
       void cliente.invalidateQueries({ queryKey: ['notas-pedido-panel'] })
+      void cliente.invalidateQueries({ queryKey: ['notas-sin-cliente-count'] })
     },
     onError: (e: Error) => {
       setMensaje(null)
@@ -235,6 +286,7 @@ export function PaginaNotasPedido({
       setMensaje('Nota anulada. Queda registrada como anulada, no se borró.')
       void cliente.invalidateQueries({ queryKey: ['notas-pedido-panel'] })
       void cliente.invalidateQueries({ queryKey: ['cola-impresion-total'] })
+      void cliente.invalidateQueries({ queryKey: ['notas-sin-cliente-count'] })
     },
     onError: (e: Error) => {
       setMensaje(null)
@@ -248,8 +300,8 @@ export function PaginaNotasPedido({
         <div>
           <h1>Notas de pedido</h1>
           <p>
-            {sinCliente.length > 0
-              ? `${sinCliente.length} esperan que les asignes el código de cliente.`
+            {sinClienteN > 0
+              ? `${sinClienteN} esperan que les asignes el código de cliente.`
               : 'Todas las notas tienen su código de cliente asignado.'}
           </p>
         </div>
@@ -268,9 +320,9 @@ export function PaginaNotasPedido({
         </div>
       )}
 
-      {sinCliente.length > 0 && filtro !== 'sin_cliente' && (
+      {sinClienteN > 0 && filtro !== 'sin_cliente' && (
         <div className="aviso atencion">
-          Hay <strong>{sinCliente.length}</strong> notas sin número.{' '}
+          Hay <strong>{sinClienteN}</strong> notas sin número.{' '}
           <button className="chico" onClick={() => setFiltro('sin_cliente')}>
             Verlas
           </button>
@@ -289,18 +341,57 @@ export function PaginaNotasPedido({
             />
           </div>
           <div className="campo" style={{ marginBottom: 0 }}>
+            <label htmlFor="filtro-vendedor">Vendedor</label>
+            <select
+              id="filtro-vendedor"
+              value={vendedorFiltro}
+              onChange={(e) => setVendedorFiltro(e.target.value)}
+            >
+              <option value="todos">Todos</option>
+              {(vendedores ?? []).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.codigo_vendedor ? `#${v.codigo_vendedor} ` : ''}
+                  {v.nombre_completo}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="campo" style={{ marginBottom: 0 }}>
+            <label htmlFor="filtro-dia">Día</label>
+            <input
+              id="filtro-dia"
+              type="date"
+              value={diaFiltro}
+              onChange={(e) => setDiaFiltro(e.target.value)}
+            />
+          </div>
+          <div className="campo" style={{ marginBottom: 0 }}>
             <label htmlFor="filtro">Mostrar</label>
             <select
               id="filtro"
               value={filtro}
               onChange={(e) => setFiltro(e.target.value as typeof filtro)}
             >
-              <option value="sin_cliente">Sin código de cliente ({sinCliente.length})</option>
+              <option value="sin_cliente">Sin código de cliente ({sinClienteN})</option>
               <option value="pendientes">Pendientes de imprimir</option>
+              <option value="impresas">Impresas</option>
+              <option value="entregadas">Entregadas</option>
               <option value="todas">Todas</option>
             </select>
           </div>
         </div>
+        {(vendedorFiltro !== 'todos' || diaFiltro) && (
+          <button
+            className="chico"
+            style={{ marginTop: 8 }}
+            onClick={() => {
+              setVendedorFiltro('todos')
+              setDiaFiltro('')
+            }}
+          >
+            Limpiar filtros
+          </button>
+        )}
       </div>
 
       <section className="tarjeta">
@@ -310,10 +401,16 @@ export function PaginaNotasPedido({
           <p className="vacio">
             {filtro === 'sin_cliente'
               ? 'No hay notas esperando código de cliente.'
-              : 'No hay notas que coincidan.'}
+              : 'No hay notas que coincidan con el filtro.'}
           </p>
         ) : (
-          <table>
+          <>
+            <p style={{ margin: '0 0 10px', color: 'var(--tinta-tenue)', fontSize: 13 }}>
+              {total.toLocaleString('es-AR')} nota{total === 1 ? '' : 's'}
+              {total > todas.length ? ` · se muestran las primeras ${todas.length}; afiná el filtro` : ''}
+              {busqueda.trim() ? ` · ${visibles.length} coinciden con la búsqueda` : ''}.
+            </p>
+            <table>
             <thead>
               <tr>
                 <th style={{ width: 110 }}>Nº</th>
@@ -475,6 +572,7 @@ export function PaginaNotasPedido({
               ))}
             </tbody>
           </table>
+          </>
         )}
       </section>
 
