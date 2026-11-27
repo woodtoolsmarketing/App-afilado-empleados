@@ -307,6 +307,12 @@ export interface Perfil {
    */
   imprime_cobranzas: boolean
   /**
+   * Si este perfil puede AUTORIZAR los retiros ("se retira el día de hoy", #2):
+   * cuando un vendedor marca una nota para retiro, le llega para aprobarla o
+   * rechazarla, y al aprobar la nota sale con su firma. Hoy sólo lo tiene Ariel.
+   */
+  aprueba_retiros: boolean
+  /**
    * Si en el panel puede ver DÓNDE se emitió cada nota y desde dónde se registró
    * cada visita (el comando `regedit` de la consola). Permiso por usuario,
    * separado del rol: muestra la ubicación GPS del vendedor, así que no lo tiene

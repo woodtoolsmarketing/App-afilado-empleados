@@ -1,5 +1,6 @@
 export * from './catalogo'
 export * from './contactos'
+export * from './firma-autorizacion'
 export * from './fotos'
 export * from './logo'
 export * from './marca'

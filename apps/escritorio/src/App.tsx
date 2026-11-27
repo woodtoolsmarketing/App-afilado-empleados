@@ -29,6 +29,7 @@ import { PaginaMapaEnVivo } from './paginas/MapaEnVivo'
 import { PaginaModificacionesClientes } from './paginas/ModificacionesClientes'
 import { PaginaNotasPedido } from './paginas/NotasPedido'
 import { PaginaProblemas } from './paginas/Problemas'
+import { PaginaRetiros } from './paginas/Retiros'
 import { PaginaRolMaestro } from './paginas/RolMaestro'
 import { PaginaRolesDeVisita } from './paginas/RolesDeVisita'
 import { PaginaStock } from './paginas/Stock'
@@ -96,6 +97,7 @@ export function App() {
         esAdmin={sesion.esAdmin}
         veReporteTiempos={!!sesion.perfil.ve_reporte_tiempos}
         ve27o12={ve27o12}
+        apruebaRetiros={!!sesion.perfil.aprueba_retiros}
         alSalir={sesion.salir}
       />
 
@@ -114,6 +116,10 @@ export function App() {
             element={sesion.esAdmin ? <PaginaBackup /> : <Navigate to="/" replace />}
           />
           <Route path="/estadisticas" element={<PaginaEstadisticas />} />
+          <Route
+            path="/retiros"
+            element={sesion.perfil.aprueba_retiros ? <PaginaRetiros /> : <Navigate to="/" replace />}
+          />
           {/* La cola de pedidos de edición de clientes: sólo el admin aprueba. */}
           <Route
             path="/permisos-edicion"
@@ -203,6 +209,7 @@ function BarraLateral({
   esAdmin,
   veReporteTiempos,
   ve27o12,
+  apruebaRetiros,
   alSalir,
 }: {
   nombre: string
@@ -211,6 +218,7 @@ function BarraLateral({
   esAdmin: boolean
   veReporteTiempos: boolean
   ve27o12: boolean
+  apruebaRetiros: boolean
   alSalir: () => void
 }) {
   // El globo rojo sobre "Usuarios" es lo que hace que las altas pendientes no
@@ -247,6 +255,18 @@ function BarraLateral({
         .eq('estado', 'pendiente_cliente')
       return count ?? 0
     },
+    refetchInterval: 30_000,
+  })
+
+  // #2: cuántos retiros esperan la firma de quien autoriza. Sólo se consulta si
+  // este perfil autoriza (la RPC devuelve [] para el resto igual).
+  const { data: retirosPend } = useQuery({
+    queryKey: ['retiros-para-aprobar-count'],
+    queryFn: async () => {
+      const { data } = await supabase.rpc('retiros_para_aprobar')
+      return Array.isArray(data) ? data.length : 0
+    },
+    enabled: apruebaRetiros,
     refetchInterval: 30_000,
   })
 
@@ -409,8 +429,10 @@ function BarraLateral({
     soloAdmin?: boolean
     soloReporteTiempos?: boolean
     solo27o12?: boolean
+    soloApruebaRetiros?: boolean
   }> = [
     { a: '/', icono: '▦', texto: 'Tablero' },
+    { a: '/retiros', icono: '✍', texto: 'Retiros a autorizar', globo: retirosPend, soloApruebaRetiros: true },
     { a: '/reporte-tiempos', icono: '⏱', texto: 'Reporte de tiempos', soloReporteTiempos: true },
     { a: '/mapa', icono: '◉', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
     { a: '/estado-seguimiento', icono: '📡', texto: 'Estado de geolocalización', solo27o12: true },
@@ -443,9 +465,11 @@ function BarraLateral({
         ? veReporteTiempos
         : e.solo27o12
           ? ve27o12
-          : e.permiso
-            ? puedeVer(e.permiso)
-            : true,
+          : e.soloApruebaRetiros
+            ? apruebaRetiros
+            : e.permiso
+              ? puedeVer(e.permiso)
+              : true,
   )
 
   return (
