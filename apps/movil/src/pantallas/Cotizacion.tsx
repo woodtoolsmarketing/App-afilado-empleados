@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 
+import { Aviso } from '../componentes/Estado'
+import { BotonSecundario } from '../componentes/Botones'
 import { Encabezado } from '../componentes/Encabezado'
 import { BarraPanel, Pantalla, Panel } from '../componentes/Pantalla'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
@@ -46,8 +48,17 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
   const [puenteListo, setPuenteListo] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const inyectado = useRef(false)
+  // Guarda sincrónica contra el doble toque: el cotizador puede mandar dos
+  // mensajes 'pdf' seguidos (dos toques rápidos a "Terminar") antes de que React
+  // re-dibuje, y sin esto se guardaría la cotización dos veces.
+  const procesandoPdf = useRef(false)
 
-  const { data: previa } = useQuery({
+  const {
+    data: previa,
+    error: errorPrevia,
+    isLoading: cargandoPrevia,
+    refetch: reintentarPrevia,
+  } = useQuery({
     queryKey: ['cotizacion', cotizacionId],
     queryFn: () => obtenerCotizacion(cotizacionId!),
     enabled: !!cotizacionId,
@@ -111,6 +122,9 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
     }
     if (msg.tipo !== 'pdf') return
 
+    // Un segundo 'pdf' (doble toque) mientras se procesa el primero se ignora.
+    if (procesandoPdf.current) return
+    procesandoPdf.current = true
     setOcupado(true)
     try {
       // Guardar la cotización, salvo que sea sólo "ver" (re-descargar la misma).
@@ -135,6 +149,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
       Alert.alert('No se pudo guardar o compartir', (e as Error).message)
     } finally {
       setOcupado(false)
+      procesandoPdf.current = false
     }
   }
 
@@ -147,22 +162,37 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
           titulo={modo === 'rehacer' ? 'REHACER COTIZACIÓN' : modo === 'ver' ? 'COTIZACIÓN' : 'NUEVA COTIZACIÓN'}
         />
         <View style={estilos.cuerpo}>
-          <WebView
-            ref={webRef}
-            source={{ html: HTML_COTIZACION, baseUrl: ORIGEN }}
-            originWhitelist={['*']}
-            onMessage={alMensaje}
-            onLoadEnd={() => setCargando(false)}
-            javaScriptEnabled
-            domStorageEnabled
-            setSupportMultipleWindows={false}
-            keyboardDisplayRequiresUserAction={false}
-            style={estilos.web}
-          />
-          {(cargando || ocupado) && (
-            <View style={[estilos.tapa, { backgroundColor: colores.campoBlanco }]}>
-              <ActivityIndicator size="large" color={colores.rojo} />
+          {cotizacionId && errorPrevia ? (
+            // Una cotización que se quería ver/rehacer y no se pudo traer: sin
+            // esto el WebView mostraba un formulario EN BLANCO, como si los datos
+            // guardados se hubieran perdido. Se avisa y se deja reintentar.
+            <View style={estilos.error}>
+              <Aviso tono="error" titulo="No pudimos abrir la cotización">
+                Revisá la conexión. La cotización sigue guardada: esto es un problema para traerla, no
+                algo que le haya pasado.
+              </Aviso>
+              <BotonSecundario titulo="Reintentar" alTocar={() => void reintentarPrevia()} />
             </View>
+          ) : (
+            <>
+              <WebView
+                ref={webRef}
+                source={{ html: HTML_COTIZACION, baseUrl: ORIGEN }}
+                originWhitelist={['*']}
+                onMessage={alMensaje}
+                onLoadEnd={() => setCargando(false)}
+                javaScriptEnabled
+                domStorageEnabled
+                setSupportMultipleWindows={false}
+                keyboardDisplayRequiresUserAction={false}
+                style={estilos.web}
+              />
+              {(cargando || ocupado || (!!cotizacionId && cargandoPrevia)) && (
+                <View style={[estilos.tapa, { backgroundColor: colores.campoBlanco }]}>
+                  <ActivityIndicator size="large" color={colores.rojo} />
+                </View>
+              )}
+            </>
           )}
         </View>
       </Panel>
@@ -173,6 +203,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
 const estilos = StyleSheet.create({
   panel: { padding: 0 },
   cuerpo: { flex: 1, overflow: 'hidden' },
+  error: { flex: 1, padding: 16, gap: 12, justifyContent: 'center' },
   web: { flex: 1, backgroundColor: '#ffffff' },
   tapa: {
     ...StyleSheet.absoluteFillObject,
