@@ -133,6 +133,14 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
           alTocar={() => navigation.navigate('StockDisponible')}
         />
 
+        {/* #5: el cotizador. Sin gatear por la matriz de permisos por ahora (como
+            STOCK DISPONIBLE): al productizarlo se suma `puedeVer('cotizacion')`. */}
+        <BotonMenu
+          titulo="COTIZACIÓN"
+          subtitulo="Armar una cotización y mandarla por WhatsApp; su historial"
+          alTocar={() => navigation.navigate('HistorialCotizaciones')}
+        />
+
         {puedeVer('lista_semanal') ? (
           <BotonMenu
             titulo="LISTA SEMANAL"

@@ -33,6 +33,8 @@ import { PantallaHistorialNotas } from '../pantallas/HistorialNotas'
 import { PantallaNotasPedido } from '../pantallas/NotasPedido'
 import { PantallaNuevoCliente } from '../pantallas/NuevoCliente'
 import { PantallaNotasImpresas } from '../pantallas/NotasImpresas'
+import { PantallaCotizacion } from '../pantallas/Cotizacion'
+import { PantallaHistorialCotizaciones } from '../pantallas/HistorialCotizaciones'
 import { PantallaNotasPendientes } from '../pantallas/NotasPendientes'
 import { PantallaRetirosParaAprobar } from '../pantallas/RetirosParaAprobar'
 import { PantallaVistaPreviaNota } from '../pantallas/VistaPreviaNota'
@@ -279,6 +281,8 @@ export function Navegacion() {
             <Pila.Screen name="DetalleNota" component={PantallaDetalleNota} />
             <Pila.Screen name="VistaPrevia" component={PantallaVistaPreviaNota} />
             <Pila.Screen name="RetirosParaAprobar" component={PantallaRetirosParaAprobar} />
+            <Pila.Screen name="Cotizacion" component={PantallaCotizacion} />
+            <Pila.Screen name="HistorialCotizaciones" component={PantallaHistorialCotizaciones} />
             <Pila.Screen name="EnPreparacion" component={PantallaEnPreparacion} />
           </>
         )}

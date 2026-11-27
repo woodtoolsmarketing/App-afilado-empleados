@@ -263,6 +263,28 @@ export type ParametrosApp = {
    * y la lista viene vacía igual (la RPC la gatea).
    */
   RetirosParaAprobar: undefined
+  /**
+   * #5: el cotizador (el mismo formulario de la web/PC, en un WebView). Sin
+   * parámetros arranca en blanco. `rehacerId` reabre una guardada editable con la
+   * fecha de hoy (guarda una nueva); `verId` reabre una tal cual y re-genera el
+   * mismo PDF para compartirlo (no guarda). `clientePrefill` precarga el cliente.
+   */
+  Cotizacion:
+    | {
+        rehacerId?: string
+        verId?: string
+        clientePrefill?: {
+          clienteId?: string | null
+          senores?: string
+          cuit?: string
+          domicilio?: string
+          localidad?: string
+          atsr?: string
+        }
+      }
+    | undefined
+  /** #5: el historial de cotizaciones, con filtro por cliente y herramienta. */
+  HistorialCotizaciones: undefined
   /** Lo que va a salir en papel, antes de mandarlo a la impresora. */
   VistaPrevia: {
     notaIds: string[]
