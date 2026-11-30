@@ -316,6 +316,22 @@ export const ZONAS: ZonaVenta[] = [
     ],
   },
   {
+    id: '123',
+    codigo: '123',
+    nombre: 'Las Flores / Tandil / Azul',
+    provincias: [BA],
+    listadoEstimado: true,
+    localidades: [
+      // La ruta que el Gestión agrupa como "L FLORES.RAUCH.TANDIL.AZUL" (centro-sur
+      // de la provincia). Bahía Blanca (132) y Necochea (124) —que el Gestión mete
+      // en esta misma ruta— NO van acá: romperían la deducción por texto de esos
+      // clientes. Los de esta ruta igual reciben el 123 por su zona del Gestión.
+      'Las Flores', 'Rauch', 'Tandil', 'Azul', 'Ayacucho', 'Tapalque',
+      'Tres Arroyos', 'Balcarce', 'Benito Juárez', 'San Cayetano',
+      'González Chávez', 'Gonzáles Chaves', 'General Villegas', 'Tres Algarrobos',
+    ],
+  },
+  {
     id: '124',
     codigo: '124',
     nombre: 'Necochea',
