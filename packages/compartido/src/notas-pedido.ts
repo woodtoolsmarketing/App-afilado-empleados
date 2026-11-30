@@ -915,6 +915,7 @@ export function listaDiasEnTexto(nums: number[]): string {
 export const PLAZOS_CUENTA_CORRIENTE: { valor: string; etiqueta: string }[] = [
   { valor: 'a15', etiqueta: 'a 15 días' },
   { valor: 'a30', etiqueta: 'a 30 días' },
+  { valor: 'a45', etiqueta: 'a 45 días' },
   { valor: 'a60', etiqueta: 'a 60 días' },
   { valor: 'a90', etiqueta: 'a 90 días' },
 ]
