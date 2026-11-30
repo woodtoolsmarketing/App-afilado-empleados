@@ -1,0 +1,16 @@
+-- FIX URGENTE: la migración 20261127202556 agregó retira_hoy NOT NULL, pero
+-- crear_notas_pedido arma la fila con jsonb_populate_record(null::notas_pedido, ...)
+-- y después `insert ... select (n).*`: como el JSON de la app no trae retira_hoy,
+-- queda NULL y el insert lo escribe EXPLÍCITO → viola el NOT NULL. Rompía TODA
+-- creación de nota (la RPC es server-side, así que afectaba a cualquier APK).
+-- (Verificado: 0 notas creadas entre esa migración y el fix — fue fin de semana.)
+--
+-- Se hace la columna NULLABLE (mantiene default false para inserts que la omiten).
+-- Nada LEE retira_hoy —toda la lógica de #2 corre por `aprobacion`—; marcar_retira_hoy
+-- la setea true. Para una nota normal queda NULL, que es inofensivo. Es el fix de
+-- menor riesgo (no toca la RPC grande de numeración).
+--
+-- Nota: perfiles.aprueba_retiros (también NOT NULL, de la misma tanda) NO tiene este
+-- problema porque manejar_nuevo_usuario / resolver_alta_usuario insertan con lista
+-- de columnas explícita (el default se aplica), no con jsonb_populate_record.
+alter table public.notas_pedido alter column retira_hoy drop not null;
