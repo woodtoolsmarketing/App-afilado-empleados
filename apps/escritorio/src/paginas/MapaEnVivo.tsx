@@ -74,7 +74,14 @@ const CENTRO_AMBA: [number, number] = [-34.6037, -58.3816]
 
 export function PaginaMapaEnVivo() {
   const cliente = useQueryClient()
-  const { esAdmin } = usarSesion()
+  const { perfil } = usarSesion()
+  // #C: el control de "Seguimiento de la flota" lo tienen SÓLO Ariel (#12) y el
+  // Administrador Master (#27), no cualquier admin. Lo pidió el dueño: es una
+  // palanca sensible —apaga el rastreo de un vendedor— y no quiere que el resto
+  // de los admin de oficina la toque. Se gatea por codigo_vendedor, que es como
+  // los nombra el dueño (si en el futuro hay que sumar a alguien, se agrega acá).
+  const puedeGestionarSeguimiento =
+    perfil?.codigo_vendedor === '12' || perfil?.codigo_vendedor === '27'
 
   // El horario de seguimiento configurado (lun-vie 8-17 por defecto). El panel
   // decide mostrar o no con SU propio reloj.
@@ -191,7 +198,7 @@ export function PaginaMapaEnVivo() {
   // deshabilitar a los visibles. Sólo lo trae el admin.
   const { data: flota } = useQuery({
     queryKey: ['flota-seguimiento'],
-    enabled: esAdmin,
+    enabled: puedeGestionarSeguimiento,
     queryFn: async (): Promise<FlotaVendedor[]> => {
       const { data, error } = await supabase
         .from('perfiles')
@@ -333,7 +340,7 @@ export function PaginaMapaEnVivo() {
         )}
       </section>
 
-      {esAdmin ? (
+      {puedeGestionarSeguimiento ? (
         <section className="tarjeta" style={{ marginTop: 18 }}>
           <h2>Seguimiento de la flota</h2>
           <p className="vacio" style={{ marginBottom: 12 }}>
