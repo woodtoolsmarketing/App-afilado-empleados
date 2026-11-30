@@ -9,6 +9,7 @@ import { Pantalla, Panel, TituloPanel } from '../componentes/Pantalla'
 import { usarSesion } from '../nucleo/sesion'
 import { usarTema, type Tema } from '../nucleo/tema'
 import { PantallaAgregarDestino } from '../pantallas/AgregarDestino'
+import { PantallaBloqueoUbicacion, usarBloqueoUbicacion } from '../pantallas/BloqueoUbicacion'
 import { PantallaCalendarioEnvios } from '../pantallas/CalendarioEnvios'
 import { PantallaCalendarioVisitas } from '../pantallas/CalendarioVisitas'
 import { PantallaClientesDelDia } from '../pantallas/ClientesDelDia'
@@ -145,6 +146,16 @@ export function Navegacion() {
   const { puedeVer } = usarPermisos()
 
   /**
+   * El bloqueo por "Permitir todo el tiempo".
+   *
+   * Va acá arriba por lo mismo que el candado y los otros hooks: es de la app
+   * entera y no puede quedar del otro lado de un return. El dueño lo pidió para
+   * TODOS los que usan la app: sin el permiso de ubicación de fondo no se deja
+   * avanzar (corte abajo, después del candado).
+   */
+  const bloqueoUbic = usarBloqueoUbicacion(estado === 'habilitado')
+
+  /**
    * Telemetría de tiempos: el único punto para cronometrar cuánto pasa el
    * vendedor en cada pantalla, sin tocar cada una. `onReady` abre el tramo de la
    * pantalla inicial; `onStateChange`, el de cada navegación. Sólo se mide con la
@@ -207,6 +218,27 @@ export function Navegacion() {
           />
         </Panel>
       </Pantalla>
+    )
+  }
+
+  /*
+   * Sin "Permitir todo el tiempo" tampoco se dibuja la app.
+   *
+   * Mismo criterio que el candado —se devuelve otra cosa en vez de un modal, así
+   * no queda la app montada detrás— y va DESPUÉS de él (primero el teléfono
+   * bloqueado, después el permiso). Se destraba solo al volver de Ajustes con el
+   * permiso dado: el hook re-chequea al pasar la app al frente.
+   */
+  if (estado === 'habilitado' && bloqueoUbic.estado !== 'ok') {
+    // 'verificando' → Cargando: el chequeo del permiso es asíncrono y la app no
+    // se dibuja hasta tener respuesta (si no, quedaría un instante usable; ver
+    // usarBloqueoUbicacion). 'falta' → la pantalla que guía a Ajustes.
+    return bloqueoUbic.estado === 'verificando' ? (
+      <Pantalla>
+        <Cargando texto="Un momento…" />
+      </Pantalla>
+    ) : (
+      <PantallaBloqueoUbicacion alRevisar={bloqueoUbic.revisar} />
     )
   }
 

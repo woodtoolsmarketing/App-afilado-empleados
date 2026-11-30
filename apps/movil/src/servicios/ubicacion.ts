@@ -322,7 +322,7 @@ async function seguimiento24_7Prendido(): Promise<boolean> {
 }
 
 /** ¿Está concedido el permiso de ubicación en segundo plano ("permitir siempre")? */
-async function permisoDeFondo(): Promise<boolean> {
+export async function permisoDeFondo(): Promise<boolean> {
   try {
     return (await Location.getBackgroundPermissionsAsync()).granted
   } catch {
