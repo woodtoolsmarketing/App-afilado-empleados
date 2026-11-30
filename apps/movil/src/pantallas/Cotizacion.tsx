@@ -44,21 +44,30 @@ const ORIGEN = 'https://cotizaciones.woodtools.local/'
 // volver a preguntarla cada vez.
 const CLAVE_CARPETA_PDF = 'cotizacion.carpetaPdf'
 
-// #3: CSS que corre SÓLO en el celular (el puente ya hace lo propio del WebView;
-// esto no toca el proyecto web/PC). Deja la HOJA fija —el membrete no se mueve— y
-// hace que scrollee sólo el cuerpo con los campos. Antes, al tipear o scrollear,
-// se movía toda la hoja y el teclado la empujaba. Es idempotente (no duplica el
-// <style> si ya lo puso una inyección anterior).
+// #3: ajuste SÓLO del celular (no toca el proyecto web/PC). Fija únicamente el
+// LOGO arriba (una barra chica, sticky) y deja scrollear el resto del membrete
+// (dirección, "COTIZACION", fecha) junto con los campos. Así la hoja no "salta"
+// con el teclado, pero queda lugar cómodo para escribir (antes, con el membrete
+// entero fijo, los campos quedaban apretados contra el teclado). El cuerpo
+// scrollea dentro de .hoja (body en overflow:hidden para que no se mueva la
+// página). Es idempotente (no duplica el <style> ni la barra del logo).
 const CSS_MOVIL =
   'html,body{height:100%!important;margin:0!important;overflow:hidden!important}' +
   'body{padding:0!important}' +
-  '.hoja{height:100%!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important;margin:0!important;padding-top:0!important}' +
-  '.encabezado{position:sticky!important;top:0!important;background:#fff!important;z-index:20!important;padding-top:12px!important}'
-const INYECTAR_CSS_MOVIL =
-  '(function(){try{if(document.querySelector("style[data-movil]"))return;' +
-  'var s=document.createElement("style");s.setAttribute("data-movil","1");s.textContent=' +
+  '.hoja{height:100%!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important;margin:0!important}' +
+  '.barra-logo-movil{position:sticky!important;top:0!important;z-index:30!important;background:#fff!important;display:flex!important;justify-content:center!important;align-items:center!important;gap:18px!important;padding:8px 0 6px!important;border-bottom:1px solid #ddd!important}' +
+  '.barra-logo-movil img{height:46px!important;width:auto!important}'
+// Agrega el <style> y clona SÓLO los logos a una barra fija arriba de .hoja,
+// ocultando los originales. Corre antes de pintar (ahí sólo aplica el CSS) y de
+// nuevo en onLoadEnd, cuando ya existe el DOM para clonar.
+const INYECTAR_MOVIL =
+  '(function(){try{' +
+  'if(!document.querySelector("style[data-movil]")){var s=document.createElement("style");s.setAttribute("data-movil","1");s.textContent=' +
   JSON.stringify(CSS_MOVIL) +
-  ';(document.head||document.documentElement).appendChild(s);}catch(e){}})(); true;'
+  ';(document.head||document.documentElement).appendChild(s);}' +
+  'var h=document.querySelector(".hoja");var l=document.querySelector(".encabezado .logos");' +
+  'if(h&&l&&!document.querySelector(".barra-logo-movil")){var b=l.cloneNode(true);b.className="barra-logo-movil";h.insertBefore(b,h.firstChild);l.style.display="none";}' +
+  '}catch(e){}})(); true;'
 
 export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizacion'>) {
   const { colores } = usarTema()
@@ -308,14 +317,13 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
                 originWhitelist={['*']}
                 onMessage={alMensaje}
                 onLoadEnd={() => {
-                  // #3: asegura el CSS "hoja fija" también en Android, donde el
-                  // injectedJavaScriptBeforeContentLoaded a veces corre tarde. Es
-                  // idempotente: inyectarlo dos veces no duplica el <style>. El
-                  // spinner de carga tapa cualquier parpadeo mientras se aplica.
-                  webRef.current?.injectJavaScript(INYECTAR_CSS_MOVIL)
+                  // #3: acá ya existe el DOM, así que esta corrida es la que crea
+                  // la barra del logo (la de antes-de-pintar sólo alcanzó a poner
+                  // el CSS). Es idempotente. El spinner tapa el parpadeo.
+                  webRef.current?.injectJavaScript(INYECTAR_MOVIL)
                   setCargando(false)
                 }}
-                injectedJavaScriptBeforeContentLoaded={INYECTAR_CSS_MOVIL}
+                injectedJavaScriptBeforeContentLoaded={INYECTAR_MOVIL}
                 javaScriptEnabled
                 domStorageEnabled
                 setSupportMultipleWindows={false}
