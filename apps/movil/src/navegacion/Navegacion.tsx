@@ -100,6 +100,10 @@ export function Navegacion() {
   // sección; registrarlas por rol además cierra la lectura por si en el futuro
   // se cablea un deep link o un navigate desde otro lado.
   const esAdmin = usarSesion((s) => s.perfil?.rol === 'admin')
+  // #2: la pantalla de autorizar retiros se registra en la pila SÓLO para quien
+  // autoriza (hoy Ariel). El menú ya esconde el botón y la RPC corta server-side;
+  // gatear también la ruta cierra un navigate/deep link futuro desde otro lado.
+  const apruebaRetiros = usarSesion((s) => s.perfil?.aprueba_retiros === true)
   const tema = usarTema()
 
   /**
@@ -280,7 +284,9 @@ export function Navegacion() {
             <Pila.Screen name="HistorialNotas" component={PantallaHistorialNotas} />
             <Pila.Screen name="DetalleNota" component={PantallaDetalleNota} />
             <Pila.Screen name="VistaPrevia" component={PantallaVistaPreviaNota} />
-            <Pila.Screen name="RetirosParaAprobar" component={PantallaRetirosParaAprobar} />
+            {apruebaRetiros ? (
+              <Pila.Screen name="RetirosParaAprobar" component={PantallaRetirosParaAprobar} />
+            ) : null}
             <Pila.Screen name="Cotizacion" component={PantallaCotizacion} />
             <Pila.Screen name="HistorialCotizaciones" component={PantallaHistorialCotizaciones} />
             <Pila.Screen name="EnPreparacion" component={PantallaEnPreparacion} />

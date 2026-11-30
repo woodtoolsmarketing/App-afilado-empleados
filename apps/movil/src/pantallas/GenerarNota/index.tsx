@@ -91,6 +91,7 @@ import {
   crearNotaPedido,
   notaParaCorregir,
   obtenerCotizacion,
+  pedirAutorizacionRetiro,
   tendenciaCliente,
   type TendenciaCliente,
 } from '../../servicios/notasPedido'
@@ -198,6 +199,9 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
   // de ESE día. Arranca destildado (es una acción extra, no el comportamiento
   // normal). Sólo se ofrece si hay un cliente de verdad (con id) al cual agendar.
   const [agendarEntrega, setAgendarEntrega] = useState(false)
+  // #2: "se retira hoy". Si está activo, al crear la nota no se ofrece imprimir:
+  // le pide autorización a la oficina y no sale impresa hasta la firma.
+  const [seRetiraHoy, setSeRetiraHoy] = useState(false)
   // Con UNA sola operación preseleccionada desde el parte NO hay desplegable
   // "ESTE RENGLÓN ES DE" para corregir el renglón (sólo aparece con 2+), así que
   // el renglón en blanco tiene que arrancar YA en esa operación y elegido. Si
@@ -1389,6 +1393,32 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
       // cuando el vendedor pasa a imprimir primero.
       const paradaId = route.params?.paradaId ?? null
 
+      // #2: "se retira hoy" — en vez de ofrecer imprimir, la nota le pide
+      // autorización a la oficina y queda esperando (no se imprime hasta la
+      // firma). La nota ya está creada; esto es un segundo paso sobre sus IDs.
+      if (seRetiraHoy) {
+        const volver = () =>
+          paradaId
+            ? navigation.popTo('DestinoVisitado', { paradaId })
+            : navigation.navigate('NotasPedido')
+        try {
+          await pedirAutorizacionRetiro(notas.map((n) => n.id))
+          await cliente.invalidateQueries()
+          Alert.alert(
+            'Enviado a autorizar',
+            'Le avisamos a la oficina. Cuando lo autoricen, la nota sale impresa con la firma. Mientras tanto la ves en tus notas pendientes como "esperando autorización".',
+            [{ text: 'Listo', onPress: volver }],
+          )
+        } catch (e) {
+          Alert.alert(
+            'La nota se creó, pero no pudimos pedir la autorización',
+            `${(e as Error).message}\n\nLa nota quedó en tus notas pendientes. Avisá a la oficina o volvé a intentarlo.`,
+            [{ text: 'Listo', onPress: volver }],
+          )
+        }
+        return
+      }
+
       Alert.alert(
         notas.length === 1 ? 'Nota de pedido creada' : `Se crearon ${notas.length} notas de pedido`,
         `${detalle}${aviso}${avisoAgenda}`,
@@ -2269,13 +2299,41 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                 </Aviso>
               ) : null}
 
+              {/* #2: "SE RETIRA HOY". Va acá, pegado al botón de crear, porque es
+                  el momento en que el vendedor finaliza la nota. Si lo tilda, la
+                  nota no se imprime: le pide autorización a la oficina y sale con
+                  la firma cuando la autorizan. */}
+              {!corrigiendo ? (
+                <Pressable
+                  onPress={() => setSeRetiraHoy((v) => !v)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: seRetiraHoy }}
+                  accessibilityLabel="Se retira hoy"
+                  style={[estilos.retiro, seRetiraHoy && estilos.retiroActivo]}
+                >
+                  <View style={[estilos.retiroCaja, seRetiraHoy && estilos.retiroCajaActiva]}>
+                    {seRetiraHoy ? <Text style={estilos.retiroTilde}>✓</Text> : null}
+                  </View>
+                  <View style={estilos.retiroTextos}>
+                    <Text style={estilos.retiroTitulo}>SE RETIRA HOY</Text>
+                    <Text style={estilos.retiroSub}>
+                      {seRetiraHoy
+                        ? 'Pide autorización a la oficina. No se imprime hasta que la autoricen; ahí sale con la firma.'
+                        : 'Tildá si el cliente se lleva la herramienta hoy (pide autorización antes de imprimir).'}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
+
               <BotonMenu
                 titulo={
                   corrigiendo
                     ? 'GUARDAR LOS\nCAMBIOS'
-                    : grupos.length > 1
-                      ? `CREAR ${grupos.length}\nNOTAS DE PEDIDO`
-                      : 'CREAR NOTA\nDE PEDIDO'
+                    : seRetiraHoy
+                      ? 'CREAR Y PEDIR\nAUTORIZACIÓN'
+                      : grupos.length > 1
+                        ? `CREAR ${grupos.length}\nNOTAS DE PEDIDO`
+                        : 'CREAR NOTA\nDE PEDIDO'
                 }
                 alTocar={alCrear}
                 cargando={guardando}
@@ -3022,5 +3080,54 @@ const usarEstilos = hojaDeTema((t) => ({
     fontSize: t.tipografia.tamano.xs,
     color: t.colores.rojoAccion,
     textAlign: 'center',
+  },
+
+  // #2: la tarjeta "SE RETIRA HOY" al pie de la nota. Resalta en ámbar cuando
+  // está activa para que no pase desapercibida.
+  retiro: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espaciado.sm,
+    borderWidth: 2,
+    borderColor: t.colores.borde,
+    borderRadius: radios.sm,
+    backgroundColor: t.colores.panelClaro,
+    paddingHorizontal: espaciado.md,
+    paddingVertical: espaciado.sm,
+  },
+  retiroActivo: {
+    backgroundColor: t.colores.ambar,
+    borderColor: t.colores.ambarOscuro,
+  },
+  retiroCaja: {
+    width: 30,
+    height: 30,
+    borderWidth: 2,
+    borderColor: t.colores.tinta,
+    borderRadius: radios.sm,
+    backgroundColor: t.colores.campoBlanco,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retiroCajaActiva: {
+    backgroundColor: t.colores.tinta,
+    borderColor: t.colores.tinta,
+  },
+  retiroTilde: {
+    fontFamily: t.tipografia.familia.fuerte,
+    fontSize: t.tipografia.tamano.base,
+    color: t.colores.campoBlanco,
+  },
+  retiroTextos: { flex: 1, gap: 2 },
+  retiroTitulo: {
+    fontFamily: t.tipografia.familia.subtitulo,
+    fontSize: t.tipografia.tamano.sm,
+    color: t.colores.tinta,
+    letterSpacing: 0.5,
+  },
+  retiroSub: {
+    fontFamily: t.tipografia.familia.liviana,
+    fontSize: t.tipografia.tamano.micro,
+    color: t.colores.tintaSuave,
   },
 }))

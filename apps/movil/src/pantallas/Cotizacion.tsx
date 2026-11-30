@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
@@ -11,6 +12,9 @@ import { Encabezado } from '../componentes/Encabezado'
 import { BarraPanel, Pantalla, Panel } from '../componentes/Pantalla'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
 import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
+// El dólar oficial de hoy sale de este servicio (ojo: NO el obtenerCotizacion de
+// arriba, que trae una cotización guardada). Va aliasado para no chocar.
+import { obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
 import type { PropsPantalla } from '../navegacion/tipos'
 import { usarTema } from '../nucleo/tema'
 
@@ -36,10 +40,30 @@ import { usarTema } from '../nucleo/tema'
 // el fetch del listado de localidades de los países que no son Argentina.
 const ORIGEN = 'https://cotizaciones.woodtools.local/'
 
+// #5: la carpeta que el vendedor elige la 1ª vez para "Guardar" un PDF, para no
+// volver a preguntarla cada vez.
+const CLAVE_CARPETA_PDF = 'cotizacion.carpetaPdf'
+
+// #3: CSS que corre SÓLO en el celular (el puente ya hace lo propio del WebView;
+// esto no toca el proyecto web/PC). Deja la HOJA fija —el membrete no se mueve— y
+// hace que scrollee sólo el cuerpo con los campos. Antes, al tipear o scrollear,
+// se movía toda la hoja y el teclado la empujaba. Es idempotente (no duplica el
+// <style> si ya lo puso una inyección anterior).
+const CSS_MOVIL =
+  'html,body{height:100%!important;margin:0!important;overflow:hidden!important}' +
+  'body{padding:0!important}' +
+  '.hoja{height:100%!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important;margin:0!important;padding-top:0!important}' +
+  '.encabezado{position:sticky!important;top:0!important;background:#fff!important;z-index:20!important;padding-top:12px!important}'
+const INYECTAR_CSS_MOVIL =
+  '(function(){try{if(document.querySelector("style[data-movil]"))return;' +
+  'var s=document.createElement("style");s.setAttribute("data-movil","1");s.textContent=' +
+  JSON.stringify(CSS_MOVIL) +
+  ';(document.head||document.documentElement).appendChild(s);}catch(e){}})(); true;'
+
 export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizacion'>) {
   const { colores } = usarTema()
   const cliente = useQueryClient()
-  const { rehacerId, verId, clientePrefill } = route.params ?? {}
+  const { rehacerId, verId, clientePrefill, accion } = route.params ?? {}
   const modo: 'nueva' | 'rehacer' | 'ver' = verId ? 'ver' : rehacerId ? 'rehacer' : 'nueva'
   const cotizacionId = verId ?? rehacerId
 
@@ -52,6 +76,10 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
   // mensajes 'pdf' seguidos (dos toques rápidos a "Terminar") antes de que React
   // re-dibuje, y sin esto se guardaría la cotización dos veces.
   const procesandoPdf = useRef(false)
+  // #4: el tipo de cambio de hoy se inyecta una sola vez. Ref aparte del de
+  // arriba (que queda "usado" al cargar cliente/datos) porque el dólar puede
+  // llegar después de que el puente ya estaba listo.
+  const tcInyectado = useRef(false)
 
   const {
     data: previa,
@@ -62,6 +90,16 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
     queryKey: ['cotizacion', cotizacionId],
     queryFn: () => obtenerCotizacion(cotizacionId!),
     enabled: !!cotizacionId,
+  })
+
+  // #4: el dólar oficial de hoy, para precargar el tipo de cambio en una
+  // cotización NUEVA (en rehacer/ver el cambio viene del snapshot guardado).
+  // Mismo queryKey que la nota de pedido, así comparten el cache del día.
+  const { data: dolarHoy } = useQuery({
+    queryKey: ['cotizacion-hoy'],
+    queryFn: () => obtenerDolarHoy(),
+    staleTime: 60 * 60 * 1000,
+    enabled: modo === 'nueva',
   })
 
   // Cuando el puente está listo (y, si hace falta, ya llegó la cotización previa),
@@ -89,9 +127,30 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
     }
   }, [puenteListo, previa, cotizacionId, clientePrefill, modo])
 
+  // #4: precargar el tipo de cambio con el dólar oficial de hoy (sólo "nueva").
+  // No pisa si el vendedor ya escribió algo; dispara 'input' para que recalcule
+  // el total.
+  useEffect(() => {
+    if (modo !== 'nueva' || !puenteListo || tcInyectado.current) return
+    const tc = dolarHoy?.venta
+    if (!tc) return
+    tcInyectado.current = true
+    webRef.current?.injectJavaScript(
+      "(function(){var el=document.getElementById('tipo-cambio');" +
+        'if(el&&!el.value){el.value=' +
+        JSON.stringify(String(tc)) +
+        ";el.dispatchEvent(new Event('input',{bubbles:true}));}})(); true;",
+    )
+  }, [modo, puenteListo, dolarHoy])
+
+  function nombrePdfLimpio(nombre: string) {
+    return String(nombre || 'Cotizacion.pdf').replace(/[\\/:*?"<>|]/g, '-')
+  }
+
+  // Mandar por WhatsApp (o mail / Archivos): escribe el PDF a la cache y abre el
+  // menú de compartir de Android.
   async function compartirPdf(nombre: string, base64: string) {
-    const limpio = String(nombre || 'Cotizacion.pdf').replace(/[\\/:*?"<>|]/g, '-')
-    const uri = (FileSystem.cacheDirectory ?? '') + limpio
+    const uri = (FileSystem.cacheDirectory ?? '') + nombrePdfLimpio(nombre)
     await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 })
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(uri, {
@@ -102,6 +161,70 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
     } else {
       Alert.alert('PDF generado', 'Quedó guardado en:\n' + uri)
     }
+  }
+
+  // #5: Guardar el PDF en el teléfono. La 1ª vez pide elegir una carpeta (y se
+  // recuerda); después guarda derecho ahí. Usa el Storage Access Framework de
+  // expo-file-system (ya instalado), la forma de escribir fuera del sandbox en
+  // Android moderno.
+  async function guardarPdfEnTelefono(nombre: string, base64: string) {
+    const SAF = FileSystem.StorageAccessFramework
+    const base = nombrePdfLimpio(nombre).replace(/\.pdf$/i, '')
+
+    async function pedirCarpeta(): Promise<string | null> {
+      const guardada = await AsyncStorage.getItem(CLAVE_CARPETA_PDF)
+      if (guardada) return guardada
+      const permiso = await SAF.requestDirectoryPermissionsAsync()
+      if (!permiso.granted) return null
+      await AsyncStorage.setItem(CLAVE_CARPETA_PDF, permiso.directoryUri)
+      return permiso.directoryUri
+    }
+
+    let dir = await pedirCarpeta()
+    if (!dir) return // el vendedor canceló el selector de carpeta
+    let uri: string
+    try {
+      uri = await SAF.createFileAsync(dir, base, 'application/pdf')
+    } catch {
+      // La carpeta recordada ya no sirve (se borró o se revocó el permiso): se
+      // olvida y se vuelve a pedir una.
+      await AsyncStorage.removeItem(CLAVE_CARPETA_PDF)
+      dir = await pedirCarpeta()
+      if (!dir) return
+      uri = await SAF.createFileAsync(dir, base, 'application/pdf')
+    }
+    await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 })
+    Alert.alert('Guardado', 'El PDF quedó guardado en el teléfono.')
+  }
+
+  // #5: al terminar una cotización nueva, elegir qué hacer con el PDF. La
+  // cotización ya quedó en el historial pase lo que pase. Resuelve cuando la
+  // acción elegida termina (maneja su propio spinner).
+  function elegirDestinoPdf(nombre: string, base64: string): Promise<void> {
+    return new Promise((resolver) => {
+      const correr = (fn: () => Promise<void>) => {
+        setOcupado(true)
+        fn()
+          .catch((e: Error) => Alert.alert('No se pudo', e.message))
+          .finally(() => {
+            setOcupado(false)
+            resolver()
+          })
+      }
+      Alert.alert(
+        'Cotización lista',
+        'Quedó guardada en el historial. ¿Qué querés hacer con el PDF?',
+        [
+          { text: '💾 Guardar en el teléfono', onPress: () => correr(() => guardarPdfEnTelefono(nombre, base64)) },
+          { text: '📲 Mandar por WhatsApp', onPress: () => correr(() => compartirPdf(nombre, base64)) },
+          { text: 'Listo', style: 'cancel', onPress: () => resolver() },
+        ],
+        // Si se descarta con ATRÁS o tocando afuera no corre ningún onPress; sin
+        // esto la Promise quedaba colgada y el guard procesandoPdf trababa el
+        // botón "Terminar" para siempre. Resolver de más es inofensivo.
+        { cancelable: true, onDismiss: () => resolver() },
+      )
+    })
   }
 
   async function alMensaje(evento: WebViewMessageEvent) {
@@ -126,9 +249,12 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
     if (procesandoPdf.current) return
     procesandoPdf.current = true
     setOcupado(true)
+    const nombre = String(msg.nombre)
+    const base64 = String(msg.base64)
     try {
-      // Guardar la cotización, salvo que sea sólo "ver" (re-descargar la misma).
       if (modo !== 'ver') {
+        // Nueva/rehacer: la cotización se GUARDA en el historial SIEMPRE (haga lo
+        // que haga después con el PDF), y recién ahí se elige Guardar / WhatsApp.
         await guardarCotizacion({
           clienteId: clientePrefill?.clienteId ?? previa?.cliente_id ?? null,
           clienteNombre: String(msg.cliente || previa?.cliente_nombre || ''),
@@ -137,16 +263,17 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
           total: (msg.total as string) || null,
         })
         void cliente.invalidateQueries({ queryKey: ['cotizaciones'] })
-      }
-      await compartirPdf(String(msg.nombre), String(msg.base64))
-      if (modo !== 'ver') {
-        Alert.alert('Cotización guardada', 'Quedó en el historial. La compartiste por el menú de Android.', [
-          { text: 'Ver historial', onPress: () => navigation.navigate('HistorialCotizaciones') },
-          { text: 'Seguir acá', style: 'cancel' },
-        ])
+        setOcupado(false) // la elección maneja su propio spinner
+        await elegirDestinoPdf(nombre, base64)
+      } else if (accion === 'guardar') {
+        // "Guardar" desde el historial: re-genera el mismo PDF y lo guarda.
+        await guardarPdfEnTelefono(nombre, base64)
+      } else {
+        // "Ver / enviar" desde el historial: re-genera el mismo PDF y lo comparte.
+        await compartirPdf(nombre, base64)
       }
     } catch (e) {
-      Alert.alert('No se pudo guardar o compartir', (e as Error).message)
+      Alert.alert('No se pudo completar', (e as Error).message)
     } finally {
       setOcupado(false)
       procesandoPdf.current = false
@@ -180,7 +307,15 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
                 source={{ html: HTML_COTIZACION, baseUrl: ORIGEN }}
                 originWhitelist={['*']}
                 onMessage={alMensaje}
-                onLoadEnd={() => setCargando(false)}
+                onLoadEnd={() => {
+                  // #3: asegura el CSS "hoja fija" también en Android, donde el
+                  // injectedJavaScriptBeforeContentLoaded a veces corre tarde. Es
+                  // idempotente: inyectarlo dos veces no duplica el <style>. El
+                  // spinner de carga tapa cualquier parpadeo mientras se aplica.
+                  webRef.current?.injectJavaScript(INYECTAR_CSS_MOVIL)
+                  setCargando(false)
+                }}
+                injectedJavaScriptBeforeContentLoaded={INYECTAR_CSS_MOVIL}
                 javaScriptEnabled
                 domStorageEnabled
                 setSupportMultipleWindows={false}

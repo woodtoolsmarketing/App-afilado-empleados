@@ -148,6 +148,7 @@ export function PantallaHistorialCotizaciones({ navigation }: PropsPantalla<'His
                   key={c.id}
                   cotizacion={c}
                   alVer={() => navigation.navigate('Cotizacion', { verId: c.id })}
+                  alGuardar={() => navigation.navigate('Cotizacion', { verId: c.id, accion: 'guardar' })}
                   alRehacer={() => navigation.navigate('Cotizacion', { rehacerId: c.id })}
                   alEstado={() => cambiarEstado(c)}
                   alEliminar={() => confirmarEliminar(c)}
@@ -185,6 +186,7 @@ const ETIQUETA_ESTADO: Record<EstadoCotizacion, string> = {
 function FilaCotizacion({
   cotizacion,
   alVer,
+  alGuardar,
   alRehacer,
   alEstado,
   alEliminar,
@@ -192,6 +194,7 @@ function FilaCotizacion({
 }: {
   cotizacion: CotizacionResumen
   alVer: () => void
+  alGuardar: () => void
   alRehacer: () => void
   alEstado: () => void
   alEliminar: () => void
@@ -232,6 +235,11 @@ function FilaCotizacion({
         <Pressable onPress={alVer} accessibilityRole="button" style={({ pressed }) => [estilos.boton, pressed && estilos.botonTocado]}>
           <Text style={estilos.botonTexto}>👁 Ver / enviar</Text>
         </Pressable>
+        <Pressable onPress={alGuardar} accessibilityRole="button" style={({ pressed }) => [estilos.boton, pressed && estilos.botonTocado]}>
+          <Text style={estilos.botonTexto}>💾 Guardar</Text>
+        </Pressable>
+      </View>
+      <View style={estilos.acciones}>
         <Pressable onPress={alRehacer} accessibilityRole="button" style={({ pressed }) => [estilos.boton, pressed && estilos.botonTocado]}>
           <Text style={estilos.botonTexto}>↻ Rehacer hoy</Text>
         </Pressable>

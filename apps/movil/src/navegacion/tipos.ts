@@ -273,6 +273,12 @@ export type ParametrosApp = {
     | {
         rehacerId?: string
         verId?: string
+        /**
+         * #5: con `verId`, `accion:'guardar'` re-genera el mismo PDF y lo GUARDA
+         * en el teléfono (en vez de compartirlo). Lo usa el botón "Guardar" del
+         * historial; sin esto, "Ver / enviar" comparte como siempre.
+         */
+        accion?: 'guardar'
         clientePrefill?: {
           clienteId?: string | null
           senores?: string

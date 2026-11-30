@@ -17,7 +17,7 @@ import { Aviso, Cargando, Pastilla } from '../componentes/Estado'
 import { Encabezado } from '../componentes/Encabezado'
 import { BarraPanel, Pantalla, Panel, TituloPanel } from '../componentes/Pantalla'
 import { imprimirNotas, type ResultadoImpresion } from '../servicios/impresion'
-import { marcarImpresas, obtenerNota, pedirAutorizacionRetiro } from '../servicios/notasPedido'
+import { marcarImpresas, obtenerNota } from '../servicios/notasPedido'
 import type { PropsPantalla } from '../navegacion/tipos'
 import { hojaDeTema, usarTema } from '../nucleo/tema'
 
@@ -95,24 +95,6 @@ export function PantallaVistaPreviaNota({ navigation, route }: PropsPantalla<'Vi
     },
   })
 
-  /**
-   * "Se retira el día de hoy" (#2): en vez de imprimir directo, la nota le pide
-   * autorización a la oficina y queda esperando. Cuando la autorizan sale impresa
-   * con la firma; mientras tanto el vendedor la ve en sus pendientes.
-   */
-  const pedirRetiro = useMutation<void, Error, void>({
-    mutationFn: () => pedirAutorizacionRetiro(notaIds),
-    onSuccess: async () => {
-      await cliente.invalidateQueries()
-      Alert.alert(
-        'Enviado a autorizar',
-        'Le avisamos a la oficina. Cuando lo autoricen, la nota sale impresa con la firma. Mientras tanto la ves en tus notas pendientes como "esperando autorización".',
-        [{ text: 'Listo', onPress: terminar }],
-      )
-    },
-    onError: (e: Error) => Alert.alert('No se pudo pedir la autorización', e.message),
-  })
-
   return (
     <Pantalla>
       <Encabezado />
@@ -163,24 +145,6 @@ export function PantallaVistaPreviaNota({ navigation, route }: PropsPantalla<'Vi
               subtitulo={`${notaIds.length} nota${notaIds.length === 1 ? '' : 's'} · original y duplicado`}
               alTocar={() => imprimir.mutate()}
               cargando={imprimir.isPending}
-            />
-            {/* #2: el cliente se lleva la herramienta hoy. En vez de imprimir
-                directo, la nota le pide autorización a la oficina (Ariel). Cuando
-                la autorizan sale impresa con la firma. */}
-            <BotonMenu
-              titulo={'SE RETIRA HOY'}
-              subtitulo={'Pide autorización a la oficina antes de imprimir'}
-              alTocar={() =>
-                Alert.alert(
-                  '¿El cliente se lleva la herramienta hoy?',
-                  'La nota le va a pedir autorización a la oficina. No se imprime hasta que la autoricen; ahí sale con la firma.',
-                  [
-                    { text: 'Cancelar', style: 'cancel' },
-                    { text: 'Pedir autorización', onPress: () => pedirRetiro.mutate() },
-                  ],
-                )
-              }
-              cargando={pedirRetiro.isPending}
             />
             <BotonSecundario titulo="Volver y corregir" alTocar={() => navigation.goBack()} />
           </>
