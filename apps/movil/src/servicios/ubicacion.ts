@@ -2,6 +2,7 @@ import * as Application from 'expo-application'
 import * as Battery from 'expo-battery'
 import * as Location from 'expo-location'
 import * as TaskManager from 'expo-task-manager'
+import { Alert, Linking } from 'react-native'
 
 import {
   distanciaEnMetros,
@@ -110,6 +111,25 @@ export async function pedirPermisosUbicacion(): Promise<ResultadoPermiso> {
   const segundoPlano = await Location.requestBackgroundPermissionsAsync()
 
   return { concedido: true, segundoPlano: segundoPlano.granted }
+}
+
+/**
+ * Lleva al vendedor a Ajustes para prender "Permitir todo el tiempo".
+ *
+ * En Android 11+ el permiso de fondo NO se puede conceder desde un cartel
+ * in-app una vez que el sistema dejó de mostrarlo (canAskAgain=false): la única
+ * forma es prenderlo a mano. Antes esto se tragaba en silencio y el seguimiento
+ * nunca arrancaba; ahora se guía al vendedor.
+ */
+function guiarAAjustesUbicacion(): void {
+  Alert.alert(
+    'Falta "Permitir todo el tiempo"',
+    'Para que la oficina pueda verte durante el horario de trabajo, abrí Ajustes → Permisos → Ubicación y elegí "Permitir todo el tiempo".',
+    [
+      { text: 'Ahora no', style: 'cancel' },
+      { text: 'Abrir Ajustes', onPress: () => void Linking.openSettings() },
+    ],
+  )
 }
 
 /**
@@ -450,6 +470,11 @@ export async function pedirPermisoDeSeguimientoSiFalta(): Promise<void> {
     if ((await cacheLocal.getItem(CLAVE_PIDIO_PERMISO)) === hoy) return
     await cacheLocal.setItem(CLAVE_PIDIO_PERMISO, hoy)
     await pedirPermisosUbicacion()
+    // Si tras pedirlo sigue faltando el permiso de fondo y Android ya no lo va a
+    // volver a preguntar (Android 11+), se lo lleva a Ajustes a prender "Permitir
+    // todo el tiempo". Sin esto, el seguimiento de la flota no arrancaba nunca.
+    const fondo = await Location.getBackgroundPermissionsAsync()
+    if (!fondo.granted && !fondo.canAskAgain) guiarAAjustesUbicacion()
     // El arranque queda a cargo de `revisarSeguimiento`, que el llamador corre
     // justo después: así no se dispara dos veces.
   } catch {

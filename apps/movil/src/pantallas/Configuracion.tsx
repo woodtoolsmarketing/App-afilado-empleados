@@ -9,7 +9,7 @@ import * as Updates from 'expo-updates'
 import { useEffect, useState } from 'react'
 import { Alert, BackHandler, Pressable, Text, View } from 'react-native'
 
-import { BotonMenu, BotonSecundario } from '../componentes/Botones'
+import { BotonMenu } from '../componentes/Botones'
 import { Deslizador } from '../componentes/Deslizador'
 import { Aviso } from '../componentes/Estado'
 import { Encabezado } from '../componentes/Encabezado'
@@ -19,12 +19,7 @@ import { obtenerInstalacionId } from '../nucleo/dispositivo'
 import { etiquetaVendedor, usarSesion } from '../nucleo/sesion'
 import { buscarApkNuevo } from '../servicios/actualizacionApk'
 import { ofrecerApk } from '../servicios/avisoDeApk'
-import { obtenerJornadaDeHoy } from '../servicios/jornada'
-import {
-  detenerSeguimiento,
-  iniciarSeguimiento,
-  seguimientoActivo,
-} from '../servicios/ubicacion'
+import { seguimientoActivo } from '../servicios/ubicacion'
 import type { PropsPantalla, SeccionDeConfiguracion } from '../navegacion/tipos'
 import {
   hojaDeTema,
@@ -71,24 +66,11 @@ export function PantallaConfiguracion({ navigation, route }: PropsPantalla<'Conf
   const [instalacion, setInstalacion] = useState('')
   const [siguiendo, setSiguiendo] = useState(false)
   const [buscandoUpdate, setBuscandoUpdate] = useState(false)
-  const [cambiandoSeguimiento, setCambiandoSeguimiento] = useState(false)
-  /** Id de la jornada de hoy si está abierta. Es lo que permite reanudar. */
-  const [jornadaAbierta, setJornadaAbierta] = useState<string | null>(null)
 
   useEffect(() => {
     void obtenerInstalacionId().then((id) => setInstalacion(id.slice(0, 8).toUpperCase()))
     void seguimientoActivo().then(setSiguiendo)
-    if (perfil) {
-      void obtenerJornadaDeHoy(perfil.id)
-        .then((d) =>
-          setJornadaAbierta(
-            d?.jornada && d.jornada.estado !== 'finalizado' ? d.jornada.id : null,
-          ),
-        )
-        .catch(() => setJornadaAbierta(null))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [perfil?.id])
+  }, [])
 
   /**
    * "Hay una versión nueva pero no hay de dónde bajarla."
@@ -375,70 +357,13 @@ export function PantallaConfiguracion({ navigation, route }: PropsPantalla<'Conf
 
             {siguiendo ? (
               <Aviso tono="atencion" titulo="Seguimiento activo">
-                La oficina está viendo tu ubicación. Se corta solo al finalizar el recorrido.
+                La oficina ve tu ubicación durante el horario de trabajo.
               </Aviso>
             ) : null}
 
-            {/*
-              El botón alterna. Antes sólo aparecía con el seguimiento activo, y su
-              propia acción lo desmontaba: era una puerta de un solo sentido. El
-              cartel prometía "el recorrido sigue abierto", pero no había forma de
-              volver a prenderlo sin cerrar la jornada y empezar otra.
-
-              Ahora también aparece cuando el seguimiento quedó activo pero hoy no
-              hay jornada abierta (una jornada de ayer que no se finalizó): así hay
-              cómo apagarlo. En ese caso sólo se puede detener —no reanudar, porque
-              no hay jornada de hoy a la que reanudar—.
-            */}
-            {jornadaAbierta || siguiendo ? (
-              <BotonSecundario
-                titulo={siguiendo ? 'Detener el seguimiento' : 'Reanudar el seguimiento'}
-                cargando={cambiandoSeguimiento}
-                alTocar={() =>
-                  siguiendo
-                    ? Alert.alert(
-                        'Detener el seguimiento',
-                        'La oficina va a dejar de ver tu ubicación. El recorrido sigue abierto y lo podés reanudar desde acá mismo.',
-                        [
-                          { text: 'Volver', style: 'cancel' },
-                          {
-                            text: 'Detener',
-                            style: 'destructive',
-                            onPress: async () => {
-                              setCambiandoSeguimiento(true)
-                              try {
-                                await detenerSeguimiento(perfil?.id)
-                                setSiguiendo(false)
-                              } finally {
-                                setCambiandoSeguimiento(false)
-                              }
-                            },
-                          },
-                        ],
-                      )
-                    : void (async () => {
-                        // Reanudar necesita una jornada de hoy. Si el botón se
-                        // mostró sólo porque el seguimiento quedó activo sin
-                        // jornada, este camino no corre (ahí `siguiendo` es true
-                        // y el botón detiene); el guard es por las dudas y para
-                        // que TypeScript no vea un `null`.
-                        if (!jornadaAbierta) return
-                        setCambiandoSeguimiento(true)
-                        try {
-                          await iniciarSeguimiento({
-                            vendedorId: perfil!.id,
-                            rolVisitaId: jornadaAbierta,
-                          })
-                          setSiguiendo(true)
-                        } catch (e) {
-                          Alert.alert('No pudimos reanudar el seguimiento', (e as Error).message)
-                        } finally {
-                          setCambiandoSeguimiento(false)
-                        }
-                      })()
-                }
-              />
-            ) : null}
+            {/* El seguimiento no tiene botón para apagarlo: durante el horario
+                de trabajo corre solo (ver #2 del pedido: "sacar el botón de
+                detener seguimiento"). El vendedor igual ve su estado arriba. */}
 
             <BotonMenu
               titulo="CAMBIAR DE CUENTA"
@@ -458,8 +383,7 @@ export function PantallaConfiguracion({ navigation, route }: PropsPantalla<'Conf
 
             <Text style={estilos.pie}>
               WoodTools S.R.L. · Aplicación de uso interno.{'\n'}
-              Tu ubicación se registra mientras el recorrido está en curso, y una vez al marcar tu
-              entrada y otra al marcar tu salida. Fuera de eso, no.
+              Durante el horario de trabajo, la oficina puede ver tu ubicación.
             </Text>
           </>
         )}
