@@ -7,11 +7,12 @@ import {
   versionAtrasada,
   type PosicionActual,
 } from '@woodtools/compartido'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import L from 'leaflet'
 import { useEffect, useState } from 'react'
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet'
 
+import { usarSesion } from '../nucleo/sesion'
 import { supabase } from '../nucleo/supabase'
 
 /**
@@ -60,10 +61,20 @@ type EstadoSeguimiento = {
 
 type MotivoSeguimiento = { texto: string; nivel: 'alto' | 'medio' }
 
+/** Una fila del control "Seguimiento de la flota" (prender/apagar por vendedor). */
+type FlotaVendedor = {
+  id: string
+  nombre_completo: string
+  codigo_vendedor: string | null
+  rol: string
+  seguimiento_24_7: boolean | null
+}
+
 const CENTRO_AMBA: [number, number] = [-34.6037, -58.3816]
 
 export function PaginaMapaEnVivo() {
   const cliente = useQueryClient()
+  const { esAdmin } = usarSesion()
 
   // El horario de seguimiento configurado (lun-vie 8-17 por defecto). El panel
   // decide mostrar o no con SU propio reloj.
@@ -172,6 +183,39 @@ export function PaginaMapaEnVivo() {
       }))
     },
     refetchInterval: 60_000,
+  })
+
+  // #C: la flota con su flag de seguimiento, para que el admin prenda/apague a
+  // quién sigue la oficina. Se lista a TODOS (no sólo los que ya se rastrean),
+  // así se puede HABILITAR a uno apagado —que no aparece en el mapa— y no sólo
+  // deshabilitar a los visibles. Sólo lo trae el admin.
+  const { data: flota } = useQuery({
+    queryKey: ['flota-seguimiento'],
+    enabled: esAdmin,
+    queryFn: async (): Promise<FlotaVendedor[]> => {
+      const { data, error } = await supabase
+        .from('perfiles')
+        .select('id, nombre_completo, codigo_vendedor, rol, seguimiento_24_7')
+        .eq('estado', 'aprobado')
+        .order('nombre_completo')
+      if (error) throw error
+      return (data ?? []) as unknown as FlotaVendedor[]
+    },
+  })
+
+  // Prende/apaga el seguimiento de un vendedor (perfiles.seguimiento_24_7).
+  // Apagarlo NO le corta la app: sólo deja de rastrearse. El arranque real del
+  // tracking lo decide el teléfono (flag + horario + permiso), así que acá sólo
+  // se refrescan las vistas que dependen del flag.
+  const cambiarSeguimiento = useMutation({
+    mutationFn: async ({ id, prender }: { id: string; prender: boolean }) => {
+      const { error } = await supabase.from('perfiles').update({ seguimiento_24_7: prender }).eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ['flota-seguimiento'] })
+      void cliente.invalidateQueries({ queryKey: ['seguimiento-sin-senal'] })
+    },
   })
 
   // Suscripción en vivo: cada UPSERT de posición refresca el mapa sin esperar
@@ -288,6 +332,55 @@ export function PaginaMapaEnVivo() {
           </table>
         )}
       </section>
+
+      {esAdmin ? (
+        <section className="tarjeta" style={{ marginTop: 18 }}>
+          <h2>Seguimiento de la flota</h2>
+          <p className="vacio" style={{ marginBottom: 12 }}>
+            Prendé o apagá a quién sigue la oficina durante el horario de trabajo. Apagarlo no le
+            corta la app: sólo deja de verse su ubicación en el mapa.
+          </p>
+          {(flota ?? []).length === 0 ? (
+            <p className="vacio">No hay vendedores cargados.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Vendedor</th>
+                  <th>Rol</th>
+                  <th>Seguimiento</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(flota ?? []).map((v) => (
+                  <tr key={v.id}>
+                    <td>
+                      {v.nombre_completo}
+                      {v.codigo_vendedor ? ` (#${v.codigo_vendedor})` : ''}
+                    </td>
+                    <td>{v.rol}</td>
+                    <td>
+                      <label
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!!v.seguimiento_24_7}
+                          disabled={cambiarSeguimiento.isPending}
+                          onChange={(e) =>
+                            cambiarSeguimiento.mutate({ id: v.id, prender: e.target.checked })
+                          }
+                        />
+                        {v.seguimiento_24_7 ? 'Lo sigue' : 'No lo sigue'}
+                      </label>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ) : null}
 
       {(() => {
         const sinSenal = (diagnostico ?? [])
