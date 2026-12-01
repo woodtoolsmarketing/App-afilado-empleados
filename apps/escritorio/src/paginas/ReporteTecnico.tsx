@@ -4,10 +4,14 @@ import {
   resumenMedidas,
   type MedidasFicha,
 } from '@woodtools/compartido'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
-import { listarFichas, type FichaConRelaciones } from '../servicios/fichasTecnicas'
+import {
+  listarFichas,
+  marcarEstadoCotizacion,
+  type FichaConRelaciones,
+} from '../servicios/fichasTecnicas'
 
 type Filtro = 'todas' | 'mias'
 
@@ -22,9 +26,20 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
   const [texto, setTexto] = useState('')
   const [abiertaId, setAbiertaId] = useState<string | null>(null)
 
+  const qc = useQueryClient()
   const { data: fichas, isLoading } = useQuery({
     queryKey: ['fichas-todas', filtro, vendedorId],
     queryFn: () => listarFichas(filtro === 'mias' ? { vendedorId } : {}),
+  })
+
+  const marcar = useMutation({
+    mutationFn: ({ id, estado }: { id: string; estado: 'pendiente' | 'concretada' | 'no_concretada' }) =>
+      marcarEstadoCotizacion(id, estado),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['fichas-todas'] })
+      void qc.invalidateQueries({ queryKey: ['fichas-mias'] })
+      void qc.invalidateQueries({ queryKey: ['contadores-ventas'] })
+    },
   })
 
   const visibles = useMemo(() => {
@@ -80,7 +95,16 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
         </div>
       </section>
 
-      {abierta ? <DetalleFicha ficha={abierta} alCerrar={() => setAbiertaId(null)} /> : null}
+      {abierta ? (
+        <DetalleFicha
+          ficha={abierta}
+          alCerrar={() => setAbiertaId(null)}
+          alMarcar={(estado) => {
+            if (abierta.cotizacion_id) marcar.mutate({ id: abierta.cotizacion_id, estado })
+          }}
+          marcando={marcar.isPending}
+        />
+      ) : null}
 
       <section className="tarjeta">
         {isLoading ? (
@@ -133,7 +157,17 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
 }
 
 /** El detalle completo de una ficha, con su barra de estado de cotización. */
-function DetalleFicha({ ficha, alCerrar }: { ficha: FichaConRelaciones; alCerrar: () => void }) {
+function DetalleFicha({
+  ficha,
+  alCerrar,
+  alMarcar,
+  marcando,
+}: {
+  ficha: FichaConRelaciones
+  alCerrar: () => void
+  alMarcar: (estado: 'pendiente' | 'concretada' | 'no_concretada') => void
+  marcando: boolean
+}) {
   return (
     <section className="tarjeta" style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -164,6 +198,30 @@ function DetalleFicha({ ficha, alCerrar }: { ficha: FichaConRelaciones; alCerrar
 
       <h3 style={{ marginBottom: 6 }}>Medidas</h3>
       <TablaMedidas medidas={ficha.medidas} />
+
+      {/* Estado de la cotización. Crear/rehacer la cotización se hace desde la app
+          (el cotizador del panel viene en el próximo paso). */}
+      {ficha.cotizacion_id ? (
+        <div style={{ marginTop: 14 }}>
+          <h3 style={{ marginBottom: 6 }}>Estado de la cotización</h3>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="chico" disabled={marcando} onClick={() => alMarcar('concretada')}>
+              ✓ Aprobada
+            </button>
+            <button className="chico" disabled={marcando} onClick={() => alMarcar('pendiente')}>
+              ○ Pendiente
+            </button>
+            <button className="chico peligro" disabled={marcando} onClick={() => alMarcar('no_concretada')}>
+              ✕ Rechazada
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="vacio" style={{ marginTop: 14 }}>
+          Esta ficha todavía no tiene cotización. Por ahora la cotización se arma desde la app; el
+          cotizador en el panel viene en el próximo paso.
+        </p>
+      )}
     </section>
   )
 }

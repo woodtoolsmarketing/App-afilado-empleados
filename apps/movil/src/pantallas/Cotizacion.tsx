@@ -72,7 +72,7 @@ const INYECTAR_MOVIL =
 export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizacion'>) {
   const { colores } = usarTema()
   const cliente = useQueryClient()
-  const { rehacerId, verId, clientePrefill, accion } = route.params ?? {}
+  const { rehacerId, verId, clientePrefill, accion, herramientaPrefill, fichaId } = route.params ?? {}
   const modo: 'nueva' | 'rehacer' | 'ver' = verId ? 'ver' : rehacerId ? 'rehacer' : 'nueva'
   const cotizacionId = verId ?? rehacerId
 
@@ -123,6 +123,18 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
         `window.prefillCliente(${JSON.stringify(clientePrefill)}); true;`,
       )
     }
+    // Módulo de ventas: dejar escrita la herramienta de la ficha en el primer
+    // ítem (sin tocar el puente empaquetado). El vendedor le pone el precio; por
+    // eso NO se marca ivaAplicado, así el 21% se calcula normal sobre su precio.
+    if (herramientaPrefill) {
+      webRef.current?.injectJavaScript(
+        "(function(){try{var c=document.getElementById('cuerpo-items');var r=c&&c.rows[0];" +
+          "var d=r&&r.querySelector('.inp-desc');" +
+          'if(d&&!d.value){d.value=' +
+          JSON.stringify(herramientaPrefill) +
+          ";d.dispatchEvent(new Event('input',{bubbles:true}));}}catch(e){}})(); true;",
+      )
+    }
     if (previa) {
       webRef.current?.injectJavaScript(
         `window.cargarCotizacion(${JSON.stringify(previa.datos)}, {fechaHoy:${modo === 'rehacer'}}); true;`,
@@ -134,7 +146,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
         )
       }
     }
-  }, [puenteListo, previa, cotizacionId, clientePrefill, modo])
+  }, [puenteListo, previa, cotizacionId, clientePrefill, herramientaPrefill, modo])
 
   // #4: precargar el tipo de cambio con el dólar oficial de hoy (sólo "nueva").
   // No pisa si el vendedor ya escribió algo; dispara 'input' para que recalcule
@@ -225,7 +237,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
         'Quedó guardada en el historial. ¿Qué querés hacer con el PDF?',
         [
           { text: '💾 Guardar en el teléfono', onPress: () => correr(() => guardarPdfEnTelefono(nombre, base64)) },
-          { text: '📲 Mandar por WhatsApp', onPress: () => correr(() => compartirPdf(nombre, base64)) },
+          { text: '📤 Enviar (WhatsApp / mail)', onPress: () => correr(() => compartirPdf(nombre, base64)) },
           { text: 'Listo', style: 'cancel', onPress: () => resolver() },
         ],
         // Si se descarta con ATRÁS o tocando afuera no corre ningún onPress; sin
@@ -270,6 +282,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
           datos: msg.datos as never,
           herramientas: (msg.herramientas as string[]) ?? [],
           total: (msg.total as string) || null,
+          fichaId: fichaId ?? null,
         })
         void cliente.invalidateQueries({ queryKey: ['cotizaciones'] })
         setOcupado(false) // la elección maneja su propio spinner

@@ -6,10 +6,11 @@ import {
   resumenMedidas,
   type MedidasFicha,
 } from '@woodtools/compartido'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Alert, Pressable, Text, View } from 'react-native'
 
+import { BotonPrincipal, BotonSecundario } from '../componentes/Botones'
 import { Cargando, Vacio } from '../componentes/Estado'
 import { Campo, comparable as normalizar } from '../componentes/Formulario'
 import { Encabezado } from '../componentes/Encabezado'
@@ -17,11 +18,15 @@ import { BarraPanel, Pantalla, Panel, TituloPanel } from '../componentes/Pantall
 import type { PropsPantalla } from '../navegacion/tipos'
 import { hojaDeTema, usarTema } from '../nucleo/tema'
 import { usarSesion } from '../nucleo/sesion'
+import { marcarEstadoCotizacion, type EstadoCotizacion } from '../servicios/cotizaciones'
 import {
   contadoresCotizacionesVentas,
   listarFichas,
   type FichaConRelaciones,
 } from '../servicios/fichasTecnicas'
+
+/** La navegación de esta pantalla, para pasársela a las filas. */
+type NavReporte = PropsPantalla<'ReporteTecnicoVentas'>['navigation']
 
 type Filtro = 'todas' | 'mias'
 
@@ -34,6 +39,7 @@ type Filtro = 'todas' | 'mias'
  */
 export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'ReporteTecnicoVentas'>) {
   const estilos = usarEstilos()
+  const qc = useQueryClient()
   const vendedorId = usarSesion((s) => s.perfil?.id)
   const [filtro, setFiltro] = useState<Filtro>('todas')
   const [soloMiosCont, setSoloMiosCont] = useState(true)
@@ -50,6 +56,17 @@ export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'Repo
     queryKey: ['fichas', filtro, vendedorId],
     queryFn: () => listarFichas(filtro === 'mias' ? { vendedorId: vendedorId as string } : {}),
     enabled: !!vendedorId,
+  })
+
+  const marcar = useMutation({
+    mutationFn: ({ id, estado }: { id: string; estado: EstadoCotizacion }) =>
+      marcarEstadoCotizacion(id, estado),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['fichas'] })
+      void qc.invalidateQueries({ queryKey: ['contadores-ventas'] })
+      void qc.invalidateQueries({ queryKey: ['cotizaciones'] })
+    },
+    onError: (e: Error) => Alert.alert('No se pudo marcar', e.message),
   })
 
   const visibles = useMemo(() => {
@@ -98,6 +115,11 @@ export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'Repo
               ficha={f}
               abierta={f.id === abiertaId}
               alTocar={() => setAbiertaId(f.id === abiertaId ? null : f.id)}
+              navigation={navigation}
+              alMarcar={(estado) => {
+                if (f.cotizacion_id) marcar.mutate({ id: f.cotizacion_id, estado })
+              }}
+              marcando={marcar.isPending}
             />
           ))
         )}
@@ -106,16 +128,29 @@ export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'Repo
   )
 }
 
+function resumenHerramienta(f: FichaConRelaciones): string {
+  const h = etiquetaTipoHerramienta(f.tipo_herramienta, f.tipo_otros)
+  const m = resumenMedidas(f.medidas)
+  return m ? `${h} ${m}` : h
+}
+
 function FilaFicha({
   ficha,
   abierta,
   alTocar,
+  navigation,
+  alMarcar,
+  marcando,
 }: {
   ficha: FichaConRelaciones
   abierta: boolean
   alTocar: () => void
+  navigation: NavReporte
+  alMarcar: (estado: EstadoCotizacion) => void
+  marcando: boolean
 }) {
   const estilos = usarEstilos()
+  const tieneCotizacion = !!ficha.cotizacion_id
   return (
     <View style={estilos.fila}>
       <Pressable onPress={alTocar} style={estilos.filaCabecera}>
@@ -138,9 +173,74 @@ function FilaFicha({
           <Dato etiqueta="Máquina" valor={ficha.maquina} />
           <Dato etiqueta="N° de plano" valor={ficha.plano_numero} />
           <MedidasDetalle medidas={ficha.medidas} />
+
+          {/* Cotización: realizar una (si no hay) o ver/rehacer (si hay). */}
+          <View style={{ marginTop: espaciado.sm }}>
+            {!tieneCotizacion ? (
+              <BotonPrincipal
+                titulo="Realizar cotización"
+                alTocar={() =>
+                  navigation.navigate('Cotizacion', {
+                    clientePrefill: {
+                      clienteId: ficha.cliente_id,
+                      senores: ficha.cliente_nombre,
+                      cuit: ficha.cliente_cuit ?? undefined,
+                    },
+                    herramientaPrefill: resumenHerramienta(ficha),
+                    fichaId: ficha.id,
+                  })
+                }
+              />
+            ) : (
+              <>
+                <View style={estilos.botonera}>
+                  <View style={{ flex: 1 }}>
+                    <BotonSecundario
+                      titulo="Ver"
+                      alTocar={() => navigation.navigate('Cotizacion', { verId: ficha.cotizacion_id! })}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <BotonSecundario
+                      titulo="Rehacer / nueva"
+                      alTocar={() =>
+                        navigation.navigate('Cotizacion', {
+                          rehacerId: ficha.cotizacion_id!,
+                          fichaId: ficha.id,
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+                <Text style={estilos.datoEtiqueta}>Marcar la cotización como:</Text>
+                <View style={estilos.botonera}>
+                  <BotonEstado etiqueta="✓ Aprobada" alTocar={() => alMarcar('concretada')} deshabilitado={marcando} />
+                  <BotonEstado etiqueta="○ Pendiente" alTocar={() => alMarcar('pendiente')} deshabilitado={marcando} />
+                  <BotonEstado etiqueta="✕ Rechazada" alTocar={() => alMarcar('no_concretada')} deshabilitado={marcando} />
+                </View>
+              </>
+            )}
+          </View>
         </View>
       ) : null}
     </View>
+  )
+}
+
+function BotonEstado({
+  etiqueta,
+  alTocar,
+  deshabilitado,
+}: {
+  etiqueta: string
+  alTocar: () => void
+  deshabilitado?: boolean
+}) {
+  const estilos = usarEstilos()
+  return (
+    <Pressable onPress={alTocar} disabled={deshabilitado} style={[estilos.botonEstado, deshabilitado && { opacity: 0.5 }]}>
+      <Text style={estilos.botonEstadoTexto}>{etiqueta}</Text>
+    </Pressable>
   )
 }
 
@@ -297,6 +397,18 @@ const usarEstilos = hojaDeTema((t) => ({
   pasoTexto: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.xs },
   total: { marginLeft: 'auto', fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.sm, color: t.colores.tinta },
   sinCotizar: { fontFamily: t.tipografia.familia.cuerpo, fontSize: t.tipografia.tamano.xs, color: t.colores.tintaTenue, marginBottom: espaciado.xs },
-  datoEtiqueta: { fontFamily: t.tipografia.familia.liviana, fontSize: t.tipografia.tamano.micro, color: t.colores.tintaTenue },
+  datoEtiqueta: { fontFamily: t.tipografia.familia.liviana, fontSize: t.tipografia.tamano.micro, color: t.colores.tintaTenue, marginTop: espaciado.xs },
   datoValor: { fontFamily: t.tipografia.familia.cuerpo, fontSize: t.tipografia.tamano.sm, color: t.colores.tinta },
+  botonera: { flexDirection: 'row', gap: espaciado.xs, marginTop: espaciado.xs },
+  botonEstado: {
+    flex: 1,
+    minHeight: 40,
+    borderWidth: 2,
+    borderColor: t.colores.borde,
+    borderRadius: radios.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: t.colores.panelClaro,
+  },
+  botonEstadoTexto: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.xs, color: t.colores.tinta },
 }))

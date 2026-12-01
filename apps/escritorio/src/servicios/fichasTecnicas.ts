@@ -71,6 +71,15 @@ export async function sugerenciasFicha(
   return (data ?? []) as string[]
 }
 
+/** Marca el estado de una cotización (pendiente / concretada=aprobada / no_concretada=rechazada). */
+export async function marcarEstadoCotizacion(
+  id: string,
+  estado: 'pendiente' | 'concretada' | 'no_concretada',
+): Promise<void> {
+  const { error } = await supabase.from('cotizaciones_clientes').update({ estado }).eq('id', id)
+  if (error) throw error
+}
+
 export interface ContadoresVentas {
   cargadas: number
   aprobadas: number

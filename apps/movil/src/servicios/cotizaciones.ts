@@ -42,6 +42,8 @@ export async function guardarCotizacion(params: {
   datos: DatosCotizacion
   herramientas: string[]
   total: string | null
+  /** Módulo de ventas: la ficha técnica de la que salió, para enganchar ambas. */
+  fichaId?: string | null
 }): Promise<string> {
   const { data: sesion } = await supabase.auth.getSession()
   const vendedorId = sesion.session?.user.id
@@ -56,11 +58,19 @@ export async function guardarCotizacion(params: {
       datos: params.datos,
       herramientas: params.herramientas,
       total: params.total,
+      ficha_id: params.fichaId ?? null,
     })
     .select('id')
     .single()
   if (error) throw error
-  return (data as { id: string }).id
+  const id = (data as { id: string }).id
+
+  // Enganchar la ficha a su cotización (sentido inverso). Es best-effort: la
+  // cotización ya quedó guardada; si esto falla no se pierde nada.
+  if (params.fichaId) {
+    await supabase.from('fichas_tecnicas').update({ cotizacion_id: id }).eq('id', params.fichaId)
+  }
+  return id
 }
 
 /** El historial de cotizaciones (las propias; la oficina ve todas). */

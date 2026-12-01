@@ -287,6 +287,16 @@ export type ParametrosApp = {
           localidad?: string
           atsr?: string
         }
+        /**
+         * Módulo de Ventas: la descripción de la herramienta de la ficha, para
+         * dejar escrito el primer ítem del cotizador (el vendedor le pone precio).
+         */
+        herramientaPrefill?: string
+        /**
+         * Módulo de Ventas: la ficha técnica de la que sale esta cotización. Al
+         * guardar, la cotización queda enganchada a la ficha (y la ficha a ella).
+         */
+        fichaId?: string
       }
     | undefined
   /** #5: el historial de cotizaciones, con filtro por cliente y herramienta. */
