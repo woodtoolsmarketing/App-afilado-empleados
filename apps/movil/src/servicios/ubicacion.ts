@@ -39,6 +39,11 @@ const CLAVE_COLA = 'woodtools.cola_posiciones'
 // `revisarSeguimiento`).
 const CLAVE_ULTIMO_PUNTO = 'woodtools.ultimo_punto_seguimiento'
 
+// ¿La ubicación (permiso + GPS) estaba disponible la última vez que se revisó?
+// Sirve para detectar el instante en que el vendedor la VUELVE a prender y reanudar
+// el seguimiento al toque, sin esperar el umbral del watchdog. null = aún no se revisó.
+let ubicacionDisponibleAnterior: boolean | null = null
+
 /** Tope de la cola: si se pasa, se descartan los puntos más viejos. */
 const MAX_EN_COLA = 500
 
@@ -392,6 +397,26 @@ export async function permisoDeFondo(): Promise<boolean> {
   }
 }
 
+/** ¿Están prendidos los servicios de ubicación del teléfono (el GPS / "Ubicación")? */
+export async function serviciosUbicacionActivos(): Promise<boolean> {
+  try {
+    return await Location.hasServicesEnabledAsync()
+  } catch {
+    // Si no se puede leer, se asume que SÍ: es peor bloquear a toda la flota por un
+    // error de lectura que dejar pasar un GPS apagado puntual.
+    return true
+  }
+}
+
+/**
+ * Estado de la ubicación para el muro: hace falta el permiso de fondo Y que los
+ * servicios (GPS) estén prendidos. Si falta cualquiera de los dos, no se rastrea.
+ */
+export async function estadoUbicacion(): Promise<{ permiso: boolean; servicios: boolean }> {
+  const [permiso, servicios] = await Promise.all([permisoDeFondo(), serviciosUbicacionActivos()])
+  return { permiso, servicios }
+}
+
 /** El horario laboral configurado por la oficina (o el default lun-vie 8-17). */
 async function horarioDeSeguimiento(): Promise<HorarioSeguimiento> {
   try {
@@ -482,15 +507,23 @@ export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
   // El permiso "siempre" se lee UNA vez y se reusa (para el reporte al panel y
   // para decidir el arranque): dos lecturas del mismo dato no agregan nada.
   const permisoFondo = await permisoDeFondo()
+  const serviciosOn = await serviciosUbicacionActivos()
+  // Para rastrear hace falta el permiso Y que el GPS esté prendido.
+  const disponible = permisoFondo && serviciosOn
+  // ¿Volvió a estar disponible desde la última revisión? Entonces se reanuda YA, sin
+  // esperar a que el watchdog note que la tarea quedó muda: ésa era la causa de
+  // "apago y prendo la ubicación y desaparezco un rato del mapa".
+  const volvioLaUbicacion = ubicacionDisponibleAnterior === false && disponible
+  ubicacionDisponibleAnterior = disponible
 
   // Le avisa al panel POR QUÉ este teléfono (no) geolocaliza. Lo más valioso es
   // el permiso, que el servidor no puede ver. Ver tabla `seguimiento_estado`.
   await reportarEstado(habilitado, flagPrendido, permisoFondo, enHorario, activo)
 
   if (debe && !activo) {
-    // Sin el permiso "siempre" no se puede: se pide aparte (al loguearse) y acá
-    // sólo se arranca cuando ya está concedido.
-    if (!permisoFondo) return
+    // Sin permiso "siempre" NI GPS prendido no se puede: el permiso se pide aparte
+    // (al loguearse) y acá sólo se arranca cuando la ubicación está disponible.
+    if (!disponible) return
     const { data } = await supabase.auth.getSession()
     const vendedorId = data.session?.user.id
     if (!vendedorId) return
@@ -506,9 +539,12 @@ export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
   // plano no hay JS que lo detecte—. De paso, a un vendedor quieto (parado en un
   // cliente) le refresca el pin aunque no se mueva.
   if (debe && activo) {
-    if (!permisoFondo) return
+    // Sin ubicación disponible (GPS o permiso apagados) no se rearma: no serviría y
+    // el muro ya bloquea la app. Cuando vuelva, `volvioLaUbicacion` la reanuda.
+    if (!disponible) return
     const desde = await msDesdeUltimoPunto()
-    if (desde === null || desde > UMBRAL_TAREA_COLGADA_MS) {
+    // `volvioLaUbicacion`: recién la prendió → reanudar YA, sin esperar el umbral.
+    if (volvioLaUbicacion || desde === null || desde > UMBRAL_TAREA_COLGADA_MS) {
       await rearmarTarea()
     }
     return

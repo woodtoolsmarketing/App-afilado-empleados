@@ -1,48 +1,66 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AppState, Linking } from 'react-native'
+import { AppState, Linking, Platform } from 'react-native'
 
 import { BotonMenu, BotonSecundario } from '../componentes/Botones'
 import { Aviso } from '../componentes/Estado'
 import { Pantalla, Panel, TituloPanel } from '../componentes/Pantalla'
-import { pedirPermisosUbicacion, permisoDeFondo } from '../servicios/ubicacion'
+import { estadoUbicacion, pedirPermisosUbicacion } from '../servicios/ubicacion'
 
-/** En qué anda el permiso de ubicación de fondo, para la navegación. */
+/** En qué anda la ubicación, para la navegación. */
 export type EstadoUbicacion = 'verificando' | 'ok' | 'falta'
+/** Qué falta cuando el estado es 'falta': el GPS del teléfono o el permiso de la app. */
+export type MotivoBloqueo = 'gps' | 'permiso'
 
 /**
- * Bloqueo por "Permitir todo el tiempo" (pedido del dueño, para TODOS los que
- * usan la app).
+ * Bloqueo por ubicación (pedido del dueño, para TODOS los que usan la app).
  *
- * Mientras falte el permiso de ubicación en segundo plano, la app NO deja
- * avanzar (ver `PantallaBloqueoUbicacion`, que la tapa). Se re-chequea al volver
- * la app al frente —cuando el vendedor vuelve de Ajustes con el permiso dado— y
- * ahí se destraba solo.
+ * Mientras la ubicación no esté lista —el GPS del teléfono apagado, o la app sin el
+ * permiso "Permitir todo el tiempo"— la app NO deja avanzar (ver
+ * `PantallaBloqueoUbicacion`, que la tapa). Se re-chequea al volver la app al frente
+ * —cuando el vendedor vuelve de Ajustes de prenderla— y ahí se destraba solo.
  *
- * Arranca en 'verificando' a propósito: el chequeo del permiso es asíncrono, y
- * si arrancara en 'ok' habría un instante —entre que la cuenta queda habilitada
- * y que resuelve el chequeo— en el que la app se dibuja y se puede tocar. Para un
- * bloqueo "que no deje avanzar a nadie" eso es una rendija: la navegación trata
- * 'verificando' como "todavía no" y no dibuja la app hasta tener respuesta.
+ * Arranca en 'verificando' a propósito: el chequeo es asíncrono, y si arrancara en
+ * 'ok' habría un instante —entre que la cuenta queda habilitada y que resuelve— en el
+ * que la app se dibuja y se puede tocar. Para un bloqueo "que no deje avanzar a nadie"
+ * eso es una rendija: la navegación trata 'verificando' como "todavía no".
  *
- * `activo` lo pasa la navegación como `estado === 'habilitado'`: antes de
- * loguearse no se bloquea (no hay app que usar todavía).
+ * `activo` lo pasa la navegación como `estado === 'habilitado'`: antes de loguearse no
+ * se bloquea.
  */
-export function usarBloqueoUbicacion(activo: boolean): { estado: EstadoUbicacion; revisar: () => void } {
+export function usarBloqueoUbicacion(activo: boolean): {
+  estado: EstadoUbicacion
+  motivo: MotivoBloqueo | null
+  revisar: () => void
+} {
   const [estado, setEstado] = useState<EstadoUbicacion>('verificando')
+  const [motivo, setMotivo] = useState<MotivoBloqueo | null>(null)
 
   const revisar = useCallback(() => {
     if (!activo) {
       setEstado('ok')
+      setMotivo(null)
       return
     }
-    void permisoDeFondo().then((ok) => setEstado(ok ? 'ok' : 'falta'))
+    void estadoUbicacion().then(({ permiso, servicios }) => {
+      // GPS primero: si está apagado, hay que prenderlo antes que nada (sin GPS el
+      // permiso no alcanza).
+      if (!servicios) {
+        setMotivo('gps')
+        setEstado('falta')
+      } else if (!permiso) {
+        setMotivo('permiso')
+        setEstado('falta')
+      } else {
+        setMotivo(null)
+        setEstado('ok')
+      }
+    })
   }, [activo])
 
   useEffect(() => {
-    // Al (re)activarse la cuenta, volver a 'verificando' hasta confirmar: así un
-    // 'ok' viejo (de una sesión anterior) no deja entrar un instante antes de que
-    // resuelva el chequeo. Los re-chequeos del frente NO pasan por acá (llaman a
-    // `revisar` directo), así que no parpadean a 'verificando' en cada vuelta.
+    // Al (re)activarse la cuenta, volver a 'verificando' hasta confirmar: así un 'ok'
+    // viejo no deja entrar un instante antes de que resuelva el chequeo. Los re-chequeos
+    // del frente NO pasan por acá (llaman a `revisar` directo), así que no parpadean.
     if (activo) setEstado('verificando')
     revisar()
     const sub = AppState.addEventListener('change', (s) => {
@@ -51,34 +69,61 @@ export function usarBloqueoUbicacion(activo: boolean): { estado: EstadoUbicacion
     return () => sub.remove()
   }, [activo, revisar])
 
-  return { estado, revisar }
+  return { estado, motivo, revisar }
+}
+
+/** Abre los ajustes que corresponden: el GPS del sistema, o los permisos de la app. */
+async function abrirAjustes(motivo: MotivoBloqueo | null): Promise<void> {
+  try {
+    if (motivo === 'gps' && Platform.OS === 'android') {
+      await Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS')
+      return
+    }
+  } catch {
+    // Si el intent no existe en este teléfono, cae a los ajustes de la app.
+  }
+  await Linking.openSettings()
 }
 
 /**
- * Pantalla que tapa la app hasta que se da "Permitir todo el tiempo".
+ * Pantalla que tapa la app hasta que la ubicación esté lista. Según lo que falte,
+ * guía a prender el GPS o a dar el permiso "Permitir todo el tiempo".
  *
- * Se devuelve en vez de la app (no un modal encima), igual que el candado: así
- * no queda nada montado detrás. Al aparecer pide el permiso —muestra el cartel
- * del sistema si Android lo deja; si ya no lo pregunta (Android 11+), el botón
- * "Abrir Ajustes" es la única salida— y re-chequea al terminar.
+ * Se devuelve en vez de la app (no un modal encima), igual que el candado: así no
+ * queda nada montado detrás.
  */
-export function PantallaBloqueoUbicacion({ alRevisar }: { alRevisar: () => void }) {
+export function PantallaBloqueoUbicacion({
+  motivo,
+  alRevisar,
+}: {
+  motivo: MotivoBloqueo | null
+  alRevisar: () => void
+}) {
   useEffect(() => {
+    // Pedir el permiso tiene sentido sólo cuando lo que falta es el permiso; si lo
+    // apagado es el GPS, el cartel del sistema no lo prende, así que no se pide.
+    if (motivo === 'gps') return
     void pedirPermisosUbicacion()
       .catch(() => {})
       .finally(alRevisar)
-  }, [alRevisar])
+  }, [motivo, alRevisar])
+
+  const esGps = motivo === 'gps'
 
   return (
     <Pantalla>
       <Panel sinReporte>
         <TituloPanel>WOODTOOLS</TituloPanel>
-        <Aviso tono="atencion" titulo={'Activá "Permitir todo el tiempo"'}>
-          Para usar la app, la ubicación tiene que estar en "Permitir todo el tiempo". Abrí Ajustes →
-          Permisos → Ubicación, elegí "Permitir todo el tiempo" y volvé.
+        <Aviso tono="atencion" titulo={esGps ? 'Prendé la ubicación' : 'Activá "Permitir todo el tiempo"'}>
+          {esGps
+            ? 'La ubicación (GPS) del teléfono está apagada. Prendela para poder usar la app: la oficina necesita verte durante el horario de trabajo.'
+            : 'Para usar la app, la ubicación tiene que estar en "Permitir todo el tiempo". Abrí Ajustes → Permisos → Ubicación, elegí "Permitir todo el tiempo" y volvé.'}
         </Aviso>
-        <BotonMenu titulo="ABRIR AJUSTES" alTocar={() => void Linking.openSettings()} />
-        <BotonSecundario titulo="Ya le di permiso" alTocar={alRevisar} />
+        <BotonMenu
+          titulo={esGps ? 'ABRIR UBICACIÓN' : 'ABRIR AJUSTES'}
+          alTocar={() => void abrirAjustes(motivo)}
+        />
+        <BotonSecundario titulo={esGps ? 'Ya la prendí' : 'Ya le di permiso'} alTocar={alRevisar} />
       </Panel>
     </Pantalla>
   )

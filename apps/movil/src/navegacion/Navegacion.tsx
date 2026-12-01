@@ -238,7 +238,7 @@ export function Navegacion() {
         <Cargando texto="Un momento…" />
       </Pantalla>
     ) : (
-      <PantallaBloqueoUbicacion alRevisar={bloqueoUbic.revisar} />
+      <PantallaBloqueoUbicacion motivo={bloqueoUbic.motivo} alRevisar={bloqueoUbic.revisar} />
     )
   }
 
