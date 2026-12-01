@@ -936,13 +936,21 @@ export function PaginaUsuarios({ soloLectura }: { soloLectura: boolean }) {
                         cambiarRol.mutate({ perfilId: p.id, rol: e.target.value as RolUsuario })
                       }
                     >
-                      {(['vendedor', 'tester', 'supervisor', 'administracion', 'panol', 'admin'] as RolUsuario[]).map(
-                        (r) => (
-                          <option key={r} value={r}>
-                            {ETIQUETA_ROL[r]}
-                          </option>
-                        ),
-                      )}
+                      {(
+                        [
+                          'vendedor',
+                          'tester',
+                          'vendedor_interno',
+                          'supervisor',
+                          'administracion',
+                          'panol',
+                          'admin',
+                        ] as RolUsuario[]
+                      ).map((r) => (
+                        <option key={r} value={r}>
+                          {ETIQUETA_ROL[r]}
+                        </option>
+                      ))}
                     </select>
                   )}
                 </td>

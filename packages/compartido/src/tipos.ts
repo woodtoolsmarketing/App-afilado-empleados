@@ -18,7 +18,19 @@
  * · panol          → el pañolero: ve y carga el stock de herramientas desde el
  *                    panel, y nada más. No hereda los poderes de administración.
  */
-export type RolUsuario = 'vendedor' | 'supervisor' | 'administracion' | 'admin' | 'tester' | 'panol'
+export type RolUsuario =
+  | 'vendedor'
+  | 'supervisor'
+  | 'administracion'
+  | 'admin'
+  | 'tester'
+  /**
+   * Vendedor de adentro (inside sales): carga fichas técnicas de herramientas y
+   * las cotiza. No hace recorrido ni visitas. Entra al panel (PC, con AutoCAD) y
+   * a la app. Los 2 internos comparten el código de vendedor '0'.
+   */
+  | 'vendedor_interno'
+  | 'panol'
 
 export const ETIQUETA_ROL: Record<RolUsuario, string> = {
   vendedor: 'Vendedor',
@@ -26,6 +38,7 @@ export const ETIQUETA_ROL: Record<RolUsuario, string> = {
   administracion: 'Administración',
   admin: 'Administrador',
   tester: 'Vendedor (tester)',
+  vendedor_interno: 'Vendedor interno',
   panol: 'Pañol',
 }
 
@@ -38,8 +51,22 @@ export const ETIQUETA_ROL: Record<RolUsuario, string> = {
 export const esComoVendedor = (rol: RolUsuario | null | undefined): boolean =>
   rol === 'vendedor' || rol === 'tester'
 
+/**
+ * Roles que imprimen con su código de vendedor, así que lo necesitan al aprobar:
+ * el vendedor, el tester y el vendedor interno (los 2 internos comparten el '0').
+ * El vendedor interno NO es `esComoVendedor` (no hace recorrido ni entra como
+ * vendedor al panel), pero sí lleva código.
+ */
+export const necesitaCodigo = (rol: RolUsuario | null | undefined): boolean =>
+  rol === 'vendedor' || rol === 'tester' || rol === 'vendedor_interno'
+
 /** Los roles que se pueden tildar en la matriz de permisos. admin NO va: ve todo siempre. */
-export const ROLES_CONFIGURABLES: RolUsuario[] = ['vendedor', 'supervisor', 'administracion']
+export const ROLES_CONFIGURABLES: RolUsuario[] = [
+  'vendedor',
+  'supervisor',
+  'administracion',
+  'vendedor_interno',
+]
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Permisos por rol (qué opciones de la app ve cada rol)
@@ -63,6 +90,10 @@ export type ClaveFuncion =
   | 'proximas_visitas'
   | 'cobranzas'
   | 'comunicacion_interna'
+  // Módulo de Ventas (vendedor interno)
+  | 'ventas_datos_tecnicos'
+  | 'ventas_reporte_tecnico'
+  | 'ventas_cotizacion'
 
 /** Una fila del catálogo de funciones (lo que configura el panel y lee la app). */
 export interface Funcion {
@@ -101,6 +132,10 @@ export type ClaveFuncionPanel =
   | 'panel_cobranzas'
   | 'panel_lugares_entrega_cargar'
   | 'panel_stock'
+  // Módulo de Ventas (vendedor interno)
+  | 'panel_ventas_datos_tecnicos'
+  | 'panel_ventas_reporte_tecnico'
+  | 'panel_ventas_cotizaciones'
 
 /**
  * El catálogo canónico: la lista de opciones limitables, su etiqueta para el
@@ -121,6 +156,13 @@ export const CATALOGO_FUNCIONES: Funcion[] = [
   { clave: 'proximas_visitas', etiqueta: 'Próximas visitas', descripcion: 'Lo agendado para los próximos días', orden: 80, roles_habilitados: ['vendedor', 'supervisor', 'administracion'] },
   { clave: 'cobranzas', etiqueta: 'Cobranzas del día', descripcion: 'Lo cobrado hoy y la planilla para rendir', orden: 90, roles_habilitados: [] },
   { clave: 'comunicacion_interna', etiqueta: 'Comunicación interna', descripcion: 'Los teléfonos de la oficina', orden: 100, roles_habilitados: ['vendedor', 'supervisor', 'administracion'] },
+  // Módulo de Ventas: sólo lo ve el vendedor interno (admin ve todo igual). El
+  // respaldo arranca VACÍO a propósito —admin-only en frío—, así un vendedor de
+  // campo no ve estas opciones ni por un instante mientras no llegó la config;
+  // la base (migración 20261201130300) las habilita para 'vendedor_interno'.
+  { clave: 'ventas_datos_tecnicos', etiqueta: 'Cargar datos técnicos', descripcion: 'Cargar la ficha técnica de una herramienta', orden: 110, roles_habilitados: [] },
+  { clave: 'ventas_reporte_tecnico', etiqueta: 'Reporte técnico', descripcion: 'Ver las fichas técnicas cargadas y su cotización', orden: 120, roles_habilitados: [] },
+  { clave: 'ventas_cotizacion', etiqueta: 'Cotización', descripcion: 'Realizar cotizaciones y ver el historial', orden: 130, roles_habilitados: [] },
 ]
 
 /** Las claves que arrancan admin-only: el respaldo de la app en el arranque en frío. */
