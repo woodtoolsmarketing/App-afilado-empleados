@@ -541,7 +541,7 @@ async function reportarEstado(
  * horario (rolVisitaId null) y ya no corresponde (flag apagado, fuera de horario,
  * o dejó de estar habilitado).
  */
-export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
+export async function revisarSeguimiento(habilitado: boolean, forzarRearme = false): Promise<void> {
   const activo = await seguimientoActivo()
   // El horario sólo importa si el vendedor tiene el flag: el `&&` evita la
   // consulta de config para la gran mayoría que no lo tiene.
@@ -597,8 +597,10 @@ export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
     // el muro ya bloquea la app. Cuando vuelva, `volvioLaUbicacion` la reanuda.
     if (!disponible) return
     const desde = await msDesdeUltimoPunto()
-    // `volvioLaUbicacion`: recién la prendió → reanudar YA, sin esperar el umbral.
-    if (volvioLaUbicacion || desde === null || desde > UMBRAL_TAREA_COLGADA_MS) {
+    // `volvioLaUbicacion`/`forzarRearme`: recién la prendió → reanudar YA, sin esperar
+    // el umbral. `forzarRearme` lo pide el muro cuando detecta que la prendieron sin
+    // pasar por un evento de foco (p. ej. desde el panel rápido, sin minimizar).
+    if (forzarRearme || volvioLaUbicacion || desde === null || desde > UMBRAL_TAREA_COLGADA_MS) {
       await rearmarTarea()
     }
     return

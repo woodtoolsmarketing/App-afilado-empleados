@@ -21,11 +21,21 @@ import { supabase } from '../nucleo/supabase'
 // Con la app ABIERTA, mostrar igual la notificación (banner + sonido); si no,
 // una notificación que llega mientras el vendedor está en la app pasa muda.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notificacion) => {
+    // El aviso repetido de "prendé la ubicación" NO se muestra con la app abierta: ya
+    // está el muro en pantalla diciéndolo, y un banner + sonido cada 10 min encima
+    // molesta al pedo. Con la app en segundo plano este handler NO corre, así que ahí
+    // el sistema lo muestra igual —que es cuando de verdad hace falta avisar—.
+    // (El id es `ID_AVISO_UBIC` de servicios/ubicacion.ts.)
+    if (notificacion.request.identifier === 'woodtools-aviso-ubicacion') {
+      return { shouldShowAlert: false, shouldPlaySound: false, shouldSetBadge: false }
+    }
+    return {
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }
+  },
 })
 
 /** El canal de Android. El nombre es el que ve el vendedor en los ajustes del SO. */

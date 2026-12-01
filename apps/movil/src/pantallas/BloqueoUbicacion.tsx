@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Linking, Platform } from 'react-native'
 
 import { BotonMenu, BotonSecundario } from '../componentes/Botones'
 import { Aviso } from '../componentes/Estado'
 import { Pantalla, Panel, TituloPanel } from '../componentes/Pantalla'
-import { estadoUbicacion, pedirPermisosUbicacion } from '../servicios/ubicacion'
+import { estadoUbicacion, pedirPermisosUbicacion, revisarSeguimiento } from '../servicios/ubicacion'
 
 /** En qué anda la ubicación, para la navegación. */
 export type EstadoUbicacion = 'verificando' | 'ok' | 'falta'
@@ -34,26 +34,40 @@ export function usarBloqueoUbicacion(activo: boolean): {
 } {
   const [estado, setEstado] = useState<EstadoUbicacion>('verificando')
   const [motivo, setMotivo] = useState<MotivoBloqueo | null>(null)
+  // Último estado RESUELTO, para detectar la transición falta→ok (la prendieron).
+  const estadoPrevioRef = useRef<EstadoUbicacion>('verificando')
 
   const revisar = useCallback(() => {
     if (!activo) {
       setEstado('ok')
       setMotivo(null)
+      estadoPrevioRef.current = 'ok'
       return
     }
     void estadoUbicacion().then(({ permiso, servicios }) => {
       // GPS primero: si está apagado, hay que prenderlo antes que nada (sin GPS el
       // permiso no alcanza).
+      let nuevo: EstadoUbicacion
+      let nuevoMotivo: MotivoBloqueo | null
       if (!servicios) {
-        setMotivo('gps')
-        setEstado('falta')
+        nuevo = 'falta'
+        nuevoMotivo = 'gps'
       } else if (!permiso) {
-        setMotivo('permiso')
-        setEstado('falta')
+        nuevo = 'falta'
+        nuevoMotivo = 'permiso'
       } else {
-        setMotivo(null)
-        setEstado('ok')
+        nuevo = 'ok'
+        nuevoMotivo = null
       }
+      setEstado(nuevo)
+      setMotivo(nuevoMotivo)
+      // Si la ubicación VOLVIÓ (falta→ok) —p. ej. la prendieron desde el panel rápido
+      // sin minimizar, que no dispara un evento de foco—, reanudar el seguimiento y
+      // cancelar el aviso YA. `revisarSeguimiento(_, true)` fuerza el rearme.
+      if (nuevo === 'ok' && estadoPrevioRef.current === 'falta') {
+        void revisarSeguimiento(activo, true)
+      }
+      estadoPrevioRef.current = nuevo
     })
   }, [activo])
 
