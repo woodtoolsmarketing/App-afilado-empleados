@@ -201,6 +201,17 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
             onChange={(v) => set('maquina', v)}
           />
         </div>
+        <div className="fila">
+          <div className="campo">
+            <label htmlFor="plano">N° de plano</label>
+            <input
+              id="plano"
+              value={form.plano_numero}
+              onChange={(e) => set('plano_numero', e.target.value)}
+              placeholder="El número de plano de AutoCAD"
+            />
+          </div>
+        </div>
 
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <button className="primario" onClick={alGuardar} disabled={guardar.isPending}>

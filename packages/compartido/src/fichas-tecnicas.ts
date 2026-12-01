@@ -118,6 +118,8 @@ export interface FormularioFicha {
   codigo_herramienta: string
   aplicacion: string
   maquina: string
+  /** El número de plano de AutoCAD (lo único que se guarda del AutoCAD). */
+  plano_numero: string
 }
 
 export const MEDIDAS_FORM_VACIO: Record<CampoMedida, string> = {
@@ -141,6 +143,7 @@ export const FORMULARIO_FICHA_VACIO: FormularioFicha = {
   codigo_herramienta: '',
   aplicacion: '',
   maquina: '',
+  plano_numero: '',
 }
 
 /** Etiqueta legible del tipo (para "otros" usa lo escrito a mano, si hay). */
@@ -200,7 +203,7 @@ export function resumenMedidas(medidas: MedidasFicha | null | undefined): string
   return partes.join(' · ')
 }
 
-/** Lo que se inserta/actualiza en `fichas_tecnicas` (sin id, vendedor ni plano). */
+/** Lo que se inserta/actualiza en `fichas_tecnicas` (sin id ni vendedor). */
 export interface PayloadFicha {
   cliente_id: string | null
   cliente_codigo: string | null
@@ -212,6 +215,7 @@ export interface PayloadFicha {
   codigo_herramienta: string | null
   aplicacion: string | null
   maquina: string | null
+  plano_numero: string | null
 }
 
 const limpio = (s: string): string | null => {
@@ -236,6 +240,7 @@ export function payloadFichaDesdeFormulario(form: FormularioFicha): PayloadFicha
     codigo_herramienta: limpio(form.codigo_herramienta),
     aplicacion: limpio(form.aplicacion),
     maquina: limpio(form.maquina),
+    plano_numero: limpio(form.plano_numero),
   }
 }
 
@@ -253,6 +258,7 @@ export function formularioDesdeFicha(ficha: FichaTecnica): FormularioFicha {
     codigo_herramienta: ficha.codigo_herramienta ?? '',
     aplicacion: ficha.aplicacion ?? '',
     maquina: ficha.maquina ?? '',
+    plano_numero: ficha.plano_numero ?? '',
   }
 }
 

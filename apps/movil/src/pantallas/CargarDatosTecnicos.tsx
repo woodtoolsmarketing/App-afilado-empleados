@@ -131,6 +131,13 @@ export function PantallaCargarDatosTecnicos({ navigation }: PropsPantalla<'Carga
           campo="maquina"
           alCambiar={(v) => set('maquina', v)}
         />
+        <Campo
+          etiqueta="N° DE PLANO"
+          value={form.plano_numero}
+          onChangeText={(t) => set('plano_numero', t)}
+          placeholder="El número de plano de AutoCAD"
+          autoCorrect={false}
+        />
 
         <View style={{ height: espaciado.base }} />
         <BotonPrincipal
