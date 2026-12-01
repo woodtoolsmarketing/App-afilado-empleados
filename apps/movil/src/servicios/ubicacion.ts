@@ -1,6 +1,7 @@
 import * as Application from 'expo-application'
 import * as Battery from 'expo-battery'
 import * as Location from 'expo-location'
+import * as Notifications from 'expo-notifications'
 import * as TaskManager from 'expo-task-manager'
 import { Alert, Linking } from 'react-native'
 
@@ -14,6 +15,7 @@ import {
 } from '@woodtools/compartido'
 
 import { cacheLocal, supabase } from '../nucleo/supabase'
+import { CANAL_RECORRIDO } from './notificaciones'
 
 /**
  * Seguimiento de la ubicación durante el recorrido.
@@ -38,11 +40,54 @@ const CLAVE_COLA = 'woodtools.cola_posiciones'
 // acaba de armar—. El watchdog lo usa para detectar la tarea "colgada" (ver
 // `revisarSeguimiento`).
 const CLAVE_ULTIMO_PUNTO = 'woodtools.ultimo_punto_seguimiento'
+// Identificador fijo de la notificación repetida "prendé la ubicación": permite ver si
+// ya está programada y cancelarla sin guardar nada en disco (robusto ante updates, que
+// borran las notificaciones programadas pero no el AsyncStorage).
+const ID_AVISO_UBIC = 'woodtools-aviso-ubicacion'
 
 // ¿La ubicación (permiso + GPS) estaba disponible la última vez que se revisó?
 // Sirve para detectar el instante en que el vendedor la VUELVE a prender y reanudar
 // el seguimiento al toque, sin esperar el umbral del watchdog. null = aún no se revisó.
 let ubicacionDisponibleAnterior: boolean | null = null
+
+/**
+ * Programa (si no está ya) la notificación repetida cada 10 min que le pide al
+ * vendedor prender la ubicación. Se programa con la app en primer plano (p. ej. en el
+ * muro); el repetido lo maneja el sistema, así que sigue sonando aunque la minimice.
+ * Best-effort: sin permiso de notificaciones no suena y la app sigue igual.
+ */
+async function programarAvisoUbicacion(): Promise<void> {
+  try {
+    // Si YA está programada, NO re-programar: re-programar reiniciaría el timer de 10
+    // min en cada chequeo (cada 5') y el aviso nunca llegaría a dispararse.
+    const programadas = await Notifications.getAllScheduledNotificationsAsync()
+    if (programadas.some((n) => n.identifier === ID_AVISO_UBIC)) return
+    await Notifications.scheduleNotificationAsync({
+      identifier: ID_AVISO_UBIC,
+      content: {
+        title: 'Prendé la ubicación',
+        body: 'La oficina necesita verte durante el horario de trabajo. Prendé la ubicación del teléfono para seguir usando la app.',
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: 600,
+        repeats: true,
+        channelId: CANAL_RECORRIDO,
+      },
+    })
+  } catch {
+    // Sin permiso de notificaciones / sin soporte: no se puede avisar, la app sigue.
+  }
+}
+
+/** Cancela el aviso repetido de ubicación (la volvió a prender, o salió del horario). */
+async function cancelarAvisoUbicacion(): Promise<void> {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(ID_AVISO_UBIC)
+  } catch {
+    // best-effort (cancelar uno que no existe no hace nada)
+  }
+}
 
 /** Tope de la cola: si se pasa, se descartan los puntos más viejos. */
 const MAX_EN_COLA = 500
@@ -519,6 +564,15 @@ export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
   // Le avisa al panel POR QUÉ este teléfono (no) geolocaliza. Lo más valioso es
   // el permiso, que el servidor no puede ver. Ver tabla `seguimiento_estado`.
   await reportarEstado(habilitado, flagPrendido, permisoFondo, enHorario, activo)
+
+  // Aviso cada 10 min para prender la ubicación: SÓLO si el vendedor tiene el flag,
+  // está DENTRO del horario, y la ubicación está apagada. Se cancela en cuanto vuelve
+  // a estar disponible, sale del horario, o se apaga el flag.
+  if (flagPrendido && enHorario && !disponible) {
+    await programarAvisoUbicacion()
+  } else {
+    await cancelarAvisoUbicacion()
+  }
 
   if (debe && !activo) {
     // Sin permiso "siempre" NI GPS prendido no se puede: el permiso se pide aparte

@@ -66,7 +66,16 @@ export function usarBloqueoUbicacion(activo: boolean): {
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') revisar()
     })
-    return () => sub.remove()
+    // Además, re-chequea cada 20s mientras la app está en primer plano: si apagan el
+    // GPS desde el panel rápido SIN minimizar, el muro aparece igual (no sólo al volver
+    // a la app). En segundo plano el JS está en pausa, así que el interval no corre.
+    const poll = setInterval(() => {
+      if (activo && AppState.currentState === 'active') revisar()
+    }, 20_000)
+    return () => {
+      sub.remove()
+      clearInterval(poll)
+    }
   }, [activo, revisar])
 
   return { estado, motivo, revisar }
