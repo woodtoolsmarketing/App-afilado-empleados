@@ -25,7 +25,12 @@ import { usarSesion } from '../nucleo/sesion'
  */
 
 /** Los roles a los que se les bloquea la captura. */
-const ROLES_BLOQUEADOS: ReadonlySet<string> = new Set(['vendedor', 'administracion'])
+const ROLES_BLOQUEADOS: ReadonlySet<string> = new Set([
+  'vendedor',
+  'administracion',
+  // El vendedor interno ve precios y datos de clientes en las cotizaciones.
+  'vendedor_interno',
+])
 
 type ModuloCaptura = typeof import('expo-screen-capture')
 let captura: ModuloCaptura | null | undefined

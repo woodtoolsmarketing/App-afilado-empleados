@@ -1,10 +1,10 @@
 import {
-  esComoVendedor,
   espaciado,
   ETIQUETA_ESTADO_USUARIO,
   ETIQUETA_ROL,
   formatearFechaCorta,
   formatearHora,
+  necesitaCodigo,
   radios,
   TOQUE_MINIMO,
   type Paleta,
@@ -72,6 +72,11 @@ const ITEMS_ROL: ItemDesplegable<RolUsuario>[] = [
     valor: 'tester',
     etiqueta: 'Vendedor (tester)',
     descripcion: 'Igual que un vendedor, pero puede sacar capturas de pantalla',
+  },
+  {
+    valor: 'vendedor_interno',
+    etiqueta: 'Vendedor interno',
+    descripcion: 'Carga fichas técnicas y cotiza (módulo de ventas). Los 2 usan el código 0',
   },
   { valor: 'supervisor', etiqueta: 'Supervisor', descripcion: 'Ve a todos los vendedores en vivo' },
   {
@@ -567,8 +572,8 @@ function FilaPendiente({
 
   // Sin código de vendedor la planilla del rol de visita queda sin la columna
   // "Codigo", así que se exige antes de aprobar. El tester también lo lleva: hace
-  // notas como un vendedor.
-  const faltaCodigo = esComoVendedor(rol) && !codigo.trim()
+  // notas como un vendedor. El vendedor interno también (los 2 usan el '0').
+  const faltaCodigo = necesitaCodigo(rol) && !codigo.trim()
 
   return (
     <View style={estilos.fila}>
@@ -591,7 +596,7 @@ function FilaPendiente({
         onChangeText={(t) => setCodigo(t.replace(/\D/g, '').slice(0, 4))}
         keyboardType="number-pad"
         placeholder="7"
-        obligatorio={esComoVendedor(rol)}
+        obligatorio={necesitaCodigo(rol)}
         error={faltaCodigo ? 'Asigná el código de vendedor' : null}
       />
 

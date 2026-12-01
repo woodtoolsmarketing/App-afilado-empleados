@@ -36,6 +36,8 @@ import { PantallaNuevoCliente } from '../pantallas/NuevoCliente'
 import { PantallaNotasImpresas } from '../pantallas/NotasImpresas'
 import { PantallaCotizacion } from '../pantallas/Cotizacion'
 import { PantallaHistorialCotizaciones } from '../pantallas/HistorialCotizaciones'
+import { PantallaCargarDatosTecnicos } from '../pantallas/CargarDatosTecnicos'
+import { PantallaReporteTecnicoVentas } from '../pantallas/ReporteTecnicoVentas'
 import { PantallaNotasPendientes } from '../pantallas/NotasPendientes'
 import { PantallaRetirosParaAprobar } from '../pantallas/RetirosParaAprobar'
 import { PantallaVistaPreviaNota } from '../pantallas/VistaPreviaNota'
@@ -321,6 +323,14 @@ export function Navegacion() {
             ) : null}
             <Pila.Screen name="Cotizacion" component={PantallaCotizacion} />
             <Pila.Screen name="HistorialCotizaciones" component={PantallaHistorialCotizaciones} />
+            {/* Módulo de Ventas (vendedor interno): la ruta se registra sólo si
+                el rol la tiene habilitada, como Cobranzas/Mapa. */}
+            {puedeVer('ventas_datos_tecnicos') ? (
+              <Pila.Screen name="CargarDatosTecnicos" component={PantallaCargarDatosTecnicos} />
+            ) : null}
+            {puedeVer('ventas_reporte_tecnico') ? (
+              <Pila.Screen name="ReporteTecnicoVentas" component={PantallaReporteTecnicoVentas} />
+            ) : null}
             <Pila.Screen name="EnPreparacion" component={PantallaEnPreparacion} />
           </>
         )}

@@ -291,6 +291,10 @@ export type ParametrosApp = {
     | undefined
   /** #5: el historial de cotizaciones, con filtro por cliente y herramienta. */
   HistorialCotizaciones: undefined
+  /** Módulo de Ventas (vendedor interno): cargar la ficha técnica de una herramienta. */
+  CargarDatosTecnicos: undefined
+  /** Módulo de Ventas: las fichas cargadas (propias y del compañero) con su cotización. */
+  ReporteTecnicoVentas: undefined
   /** Lo que va a salir en papel, antes de mandarlo a la impresora. */
   VistaPrevia: {
     notaIds: string[]

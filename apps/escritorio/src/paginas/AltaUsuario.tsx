@@ -248,6 +248,7 @@ export function AltaUsuario({
           <select id="rol" value={rol} onChange={(e) => setRol(e.target.value as RolUsuario)}>
             <option value="vendedor">Vendedor</option>
             <option value="tester">Vendedor (tester)</option>
+            <option value="vendedor_interno">Vendedor interno</option>
             <option value="supervisor">Supervisor</option>
             <option value="administracion">Administración</option>
             <option value="admin">Administrador</option>
@@ -261,7 +262,9 @@ export function AltaUsuario({
                   ? 'Control total, incluidas las altas de usuarios.'
                   : rol === 'tester'
                     ? 'Igual que un vendedor, pero puede sacar capturas de pantalla (para probar la app).'
-                    : 'Usa la app del celular y ve sólo lo suyo.'}
+                    : rol === 'vendedor_interno'
+                      ? 'Carga fichas técnicas de herramientas y las cotiza (módulo de ventas). Los 2 internos usan el código 0.'
+                      : 'Usa la app del celular y ve sólo lo suyo.'}
           </small>
         </div>
 

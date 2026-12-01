@@ -141,6 +141,22 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
           alTocar={() => navigation.navigate('HistorialCotizaciones')}
         />
 
+        {/* Módulo de Ventas (vendedor interno). Gateado por la matriz de permisos. */}
+        {puedeVer('ventas_datos_tecnicos') ? (
+          <BotonMenu
+            titulo="CARGAR DATOS TÉCNICOS"
+            subtitulo="La ficha técnica de una herramienta a cotizar"
+            alTocar={() => navigation.navigate('CargarDatosTecnicos')}
+          />
+        ) : null}
+        {puedeVer('ventas_reporte_tecnico') ? (
+          <BotonMenu
+            titulo="REPORTE TÉCNICO"
+            subtitulo="Las fichas cargadas y el estado de su cotización"
+            alTocar={() => navigation.navigate('ReporteTecnicoVentas')}
+          />
+        ) : null}
+
         {puedeVer('lista_semanal') ? (
           <BotonMenu
             titulo="LISTA SEMANAL"

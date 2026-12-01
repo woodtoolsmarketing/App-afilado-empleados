@@ -7,9 +7,11 @@ import {
   type RolUsuario,
 } from '@woodtools/compartido'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { supabase } from '../nucleo/supabase'
+import { contadoresCotizacionesVentas } from '../servicios/fichasTecnicas'
 
 /**
  * El Tablero depende del rol. Administración ve SU tablero —las colas de trabajo
@@ -24,7 +26,73 @@ export function PaginaTablero({
   rol: RolUsuario
   puedeVer: (clave: ClaveFuncionPanel) => boolean
 }) {
+  if (rol === 'vendedor_interno') return <TableroVentas />
   return rol === 'administracion' ? <TableroAdministracion /> : <TableroDelDia puedeVer={puedeVer} />
+}
+
+/**
+ * Tablero del módulo de Ventas (vendedor interno): cuántas cotizaciones hay
+ * cargadas / aprobadas / rechazadas / pendientes, con un interruptor "las mías /
+ * las de los dos", y los accesos directos a cargar una ficha y al reporte.
+ */
+function TableroVentas() {
+  const [soloMios, setSoloMios] = useState(true)
+
+  const { data } = useQuery({
+    queryKey: ['contadores-ventas', soloMios],
+    queryFn: () => contadoresCotizacionesVentas(soloMios),
+    refetchInterval: 30_000,
+  })
+  const c = data ?? { cargadas: 0, aprobadas: 0, rechazadas: 0, pendientes: 0 }
+
+  return (
+    <>
+      <header className="encabezado-pagina">
+        <div>
+          <h1>Ventas</h1>
+          <p>{new Date().toLocaleDateString('es-AR', { dateStyle: 'full' })}</p>
+        </div>
+        <Link to="/ventas/datos-tecnicos">
+          <button className="rojo">+ Cargar datos técnicos</button>
+        </Link>
+      </header>
+
+      {/* Las mías vs. las de los dos vendedores internos. */}
+      <div style={{ display: 'inline-flex', gap: 6, marginBottom: 14 }}>
+        <button
+          className={soloMios ? 'chico primario' : 'chico'}
+          onClick={() => setSoloMios(true)}
+          aria-pressed={soloMios}
+        >
+          Las mías
+        </button>
+        <button
+          className={soloMios ? 'chico' : 'chico primario'}
+          onClick={() => setSoloMios(false)}
+          aria-pressed={!soloMios}
+        >
+          Las de los dos
+        </button>
+      </div>
+
+      <div className="rejilla" style={{ marginBottom: 18 }}>
+        <Indicador valor={c.cargadas} etiqueta="Cotizaciones cargadas" />
+        <Indicador valor={c.aprobadas} etiqueta="Aprobadas" color="var(--verde-oscuro)" />
+        <Indicador valor={c.pendientes} etiqueta="Pendientes" color="var(--azul, #2563eb)" />
+        <Indicador valor={c.rechazadas} etiqueta="Rechazadas" color="var(--rojo-accion)" />
+      </div>
+
+      <section className="tarjeta">
+        <h2>Tu trabajo</h2>
+        <p className="vacio">
+          Cargá la ficha técnica de una herramienta desde{' '}
+          <Link to="/ventas/datos-tecnicos">Cargar datos técnicos</Link>, y seguí todo lo cargado
+          —tuyo y de tu compañero— con su cotización en{' '}
+          <Link to="/ventas/reporte-tecnico">Reporte técnico</Link>.
+        </p>
+      </section>
+    </>
+  )
 }
 
 /** Tablero del día: cómo viene la jornada y quién está usando la app. */

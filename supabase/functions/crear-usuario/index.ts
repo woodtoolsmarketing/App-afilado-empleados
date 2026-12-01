@@ -83,8 +83,11 @@ Deno.serve(async (req) => {
 
     // `administracion` estaba afuera de esta lista mientras el panel lo iba a
     // ofrecer: el alta terminaba creando un vendedor, sin error y sin aviso.
-    // Los cuatro son los de `RolUsuario` en el paquete compartido.
-    const rol = ['vendedor', 'tester', 'supervisor', 'administracion', 'admin'].includes(cuerpo.rol)
+    // Son los de `RolUsuario` en el paquete compartido (vendedor_interno = el
+    // del módulo de ventas; los 2 internos comparten el código '0').
+    const rol = ['vendedor', 'tester', 'supervisor', 'administracion', 'admin', 'vendedor_interno'].includes(
+      cuerpo.rol,
+    )
       ? cuerpo.rol
       : 'vendedor'
     const codigo = String(cuerpo.codigo_vendedor ?? '').trim() || null
