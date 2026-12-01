@@ -1822,6 +1822,11 @@ export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImpr
             por:
               (nota.aprobador?.nombre_completo as string | undefined)?.trim() || 'Ariel Sosa',
             fecha: nota.aprobacion_en ? fechaHoraLocal(new Date(nota.aprobacion_en)) : '',
+            // La firma del PERFIL que aprobó (cada aprobador carga la suya desde
+            // el panel /retiros). Si no cargó ninguna —o la fila no trajo el
+            // aprobador— queda undefined y el template cae a la firma embebida
+            // por defecto (FIRMA_ARIEL_SOSA).
+            firma: (nota.aprobador?.firma as string | undefined)?.trim() || undefined,
           }
         : undefined,
   }

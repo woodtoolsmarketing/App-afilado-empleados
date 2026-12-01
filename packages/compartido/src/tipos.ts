@@ -313,6 +313,13 @@ export interface Perfil {
    */
   aprueba_retiros: boolean
   /**
+   * Firma manuscrita del aprobador, como data URI (PNG, idealmente con fondo
+   * transparente). La carga cada aprobador desde el panel /retiros. El sello de
+   * autorización de la nota (#2) estampa la firma del perfil que aprobó; si es
+   * null, cae a la firma embebida por defecto (FIRMA_ARIEL_SOSA).
+   */
+  firma?: string | null
+  /**
    * Si en el panel puede ver DÓNDE se emitió cada nota y desde dónde se registró
    * cada visita (el comando `regedit` de la consola). Permiso por usuario,
    * separado del rol: muestra la ubicación GPS del vendedor, así que no lo tiene

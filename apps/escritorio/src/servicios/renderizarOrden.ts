@@ -78,6 +78,9 @@ async function renderizarNota(orden: OrdenImpresion): Promise<DocumentoARenderiz
     .select(
       '*, items:notas_pedido_items(*),' +
         ' vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo, codigo_vendedor),' +
+        // El que autorizó el retiro (#2): su nombre y su firma van al sello del
+        // pie. Si la nota no es de retiro, aprobacion_por es null y esto no trae nada.
+        ' aprobador:perfiles!notas_pedido_aprobacion_por_fkey(nombre_completo, firma),' +
         ' direccion:direcciones!notas_pedido_direccion_id_fkey(etiqueta, principal)',
     )
     .eq('id', orden.nota_id)

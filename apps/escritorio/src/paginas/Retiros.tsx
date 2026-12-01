@@ -9,6 +9,7 @@ import {
   type NotaDeRetiro,
   type RetiroPanel,
 } from '../servicios/retiros'
+import { MiFirma } from '../componentes/MiFirma'
 
 /**
  * "Retiros a autorizar" (#2)
@@ -54,6 +55,12 @@ export function PaginaRetiros() {
           "Se retira el día de hoy": autorizá (sale con tu firma y va a la cola de la oficina) o rechazá con un motivo.
         </p>
       </header>
+
+      {/* Cada aprobador carga/cambia su propia firma desde acá (se guarda en su
+          perfil y se estampa en las notas que autoriza). */}
+      <div style={{ marginBottom: 16 }}>
+        <MiFirma />
+      </div>
 
       {isLoading ? (
         <p>Buscando retiros…</p>
