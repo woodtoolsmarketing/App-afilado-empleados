@@ -45,3 +45,35 @@ export async function obtenerEstadisticas(
   if (error) throw error
   return data as Estadisticas
 }
+
+/** Un punto del mapa de calor: una ubicación con cuántas visitas cayeron ahí. */
+export interface PuntoCalor {
+  lat: number
+  lng: number
+  peso: number
+}
+
+/**
+ * Puntos para el mapa de calor de visitas, con los MISMOS filtros que el resto de
+ * la página (así el mapa refleja lo que muestran los números). Sin vendedor = en
+ * general; con un vendedor = el mapa de ese vendedor. Los calcula la RPC
+ * `estadisticas_mapa_calor`, agregados por coordenada (~110 m) para que el payload
+ * sea liviano.
+ */
+export async function obtenerMapaCalor(
+  desde: string,
+  hasta: string,
+  vendedor?: string | null,
+  zona?: string | null,
+  cp?: string | null,
+): Promise<PuntoCalor[]> {
+  const { data, error } = await supabase.rpc('estadisticas_mapa_calor', {
+    p_desde: desde,
+    p_hasta: hasta,
+    p_vendedor: vendedor || null,
+    p_zona: zona || null,
+    p_cp: cp || null,
+  })
+  if (error) throw error
+  return (data ?? []) as PuntoCalor[]
+}

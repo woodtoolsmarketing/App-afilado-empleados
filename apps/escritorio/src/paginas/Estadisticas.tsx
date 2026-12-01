@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
 import { supabase } from '../nucleo/supabase'
-import { obtenerEstadisticas } from '../servicios/estadisticas'
+import { obtenerEstadisticas, obtenerMapaCalor } from '../servicios/estadisticas'
+import { MapaCalorVisitas } from '../componentes/MapaCalorVisitas'
 
 function diaLocal(desplazar = 0): string {
   const d = new Date()
@@ -57,6 +58,14 @@ export function PaginaEstadisticas() {
     enabled: !!desde && !!hasta && hasta >= desde,
   })
 
+  // Puntos del mapa de calor: mismos filtros que arriba, así el mapa refleja lo
+  // que muestran los números (general, o el del vendedor elegido).
+  const { data: puntosCalor } = useQuery({
+    queryKey: ['mapa-calor', desde, hasta, vendedor, zona, cp],
+    queryFn: () => obtenerMapaCalor(desde, hasta, vendedor, zona, cp),
+    enabled: !!desde && !!hasta && hasta >= desde,
+  })
+
   const maxVendedor = useMemo(
     () => Math.max(1, ...(stats?.por_vendedor ?? []).map((v) => v.visitados + v.no_visitados)),
     [stats],
@@ -72,6 +81,13 @@ export function PaginaEstadisticas() {
     resumen && resumen.visitados + resumen.no_visitados > 0
       ? Math.round((resumen.visitados / (resumen.visitados + resumen.no_visitados)) * 100)
       : null
+
+  // Alcance del mapa de calor: general o el vendedor elegido (reusa el filtro).
+  const vendedorSel = (vendedores ?? []).find((v) => v.id === vendedor)
+  const etiquetaAlcance = vendedor
+    ? `Vendedor: ${vendedorSel?.codigo_vendedor ? `#${vendedorSel.codigo_vendedor} ` : ''}${vendedorSel?.nombre_completo ?? ''}`
+    : 'General (todos los vendedores)'
+  const totalUbicadas = (puntosCalor ?? []).reduce((s, p) => s + p.peso, 0)
 
   return (
     <>
@@ -144,6 +160,24 @@ export function PaginaEstadisticas() {
             <Tarjeta n={resumen.clientes} rotulo="Clientes" />
             <Tarjeta n={resumen.zonas} rotulo="Zonas" />
           </div>
+
+          <section className="tarjeta" style={{ marginTop: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0 }}>Mapa de calor de visitas</h2>
+              <span style={{ fontSize: 13, color: 'var(--tinta-tenue)' }}>
+                {etiquetaAlcance} · {totalUbicadas.toLocaleString('es-AR')} visitas ubicadas
+              </span>
+            </div>
+            {!puntosCalor || puntosCalor.length === 0 ? (
+              <p className="vacio" style={{ marginTop: 10 }}>
+                Sin visitas con ubicación en el período.
+              </p>
+            ) : (
+              <div style={{ marginTop: 10 }}>
+                <MapaCalorVisitas puntos={puntosCalor} />
+              </div>
+            )}
+          </section>
 
           <section className="tarjeta">
             <h2>Por vendedor</h2>
