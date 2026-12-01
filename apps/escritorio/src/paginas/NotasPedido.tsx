@@ -238,6 +238,32 @@ export function PaginaNotasPedido({
     onError: (e: Error) => setError(`No se pudo imprimir: ${e.message}`),
   })
 
+  /**
+   * Forzar el estado de impresión de una nota (admin-only), vía RPC
+   * `marcar_nota_impresion`. Es para los casos en que la impresión quedó mal
+   * marcada —p. ej. el bug del timeout, donde la nota SÍ se imprimió pero quedó
+   * pendiente—. NO reimprime: sólo corrige el estado en la base. El servidor
+   * vuelve a cortar si la nota espera autorización de retiro.
+   */
+  const marcarImpresion = useMutation({
+    mutationFn: async (p: { notaId: string; impresa: boolean }) => {
+      const { error: err } = await supabase.rpc('marcar_nota_impresion', {
+        p_nota_id: p.notaId,
+        p_impresa: p.impresa,
+      })
+      if (err) throw err
+    },
+    onSuccess: (_d, p) => {
+      setError(null)
+      setMensaje(p.impresa ? 'Nota marcada como impresa.' : 'Nota marcada como sin imprimir.')
+      void cliente.invalidateQueries({ queryKey: ['notas-pedido-panel'] })
+    },
+    onError: (e: Error) => {
+      setMensaje(null)
+      setError(e.message)
+    },
+  })
+
   const todas = resultado?.notas ?? []
   const total = resultado?.total ?? 0
 
@@ -545,6 +571,39 @@ export function PaginaNotasPedido({
                           {imprimir.isPending && imprimir.variables?.id === n.id
                             ? 'Imprimiendo…'
                             : '🖨 Imprimir'}
+                        </button>
+                      ) : null}
+                      {/* Forzar impreso / sin imprimir: admin-only. Para cuando la
+                          impresión quedó mal marcada (el bug del timeout, un corte de
+                          luz, etc.). NO reimprime: sólo corrige el estado en la base. */}
+                      {esAdmin && (n.estado === 'pendiente' || n.estado === 'impresa') ? (
+                        <button
+                          className="chico"
+                          disabled={
+                            marcarImpresion.isPending ||
+                            (n.estado === 'pendiente' &&
+                              (n.aprobacion === 'esperando' || n.aprobacion === 'rechazada'))
+                          }
+                          title={
+                            n.estado === 'impresa'
+                              ? 'Volver la nota a "sin imprimir" (pendiente).'
+                              : n.aprobacion === 'esperando'
+                                ? 'Espera la autorización del retiro: no se puede marcar impresa todavía.'
+                                : n.aprobacion === 'rechazada'
+                                  ? 'Retiro rechazado: no se puede marcar impresa.'
+                                  : 'Marcar la nota como impresa sin reimprimirla.'
+                          }
+                          onClick={() => {
+                            setError(null)
+                            setMensaje(null)
+                            marcarImpresion.mutate({ notaId: n.id, impresa: n.estado !== 'impresa' })
+                          }}
+                        >
+                          {marcarImpresion.isPending && marcarImpresion.variables?.notaId === n.id
+                            ? 'Guardando…'
+                            : n.estado === 'impresa'
+                              ? 'Marcar sin imprimir'
+                              : 'Marcar impresa'}
                         </button>
                       ) : null}
                       {/* Modificar la nota entera: admin-only, como anular. Pasa por
