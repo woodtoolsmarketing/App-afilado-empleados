@@ -34,6 +34,10 @@ import { cacheLocal, supabase } from '../nucleo/supabase'
 export const TAREA_UBICACION = 'woodtools-seguimiento-recorrido'
 const CLAVE_CONTEXTO = 'woodtools.contexto_seguimiento'
 const CLAVE_COLA = 'woodtools.cola_posiciones'
+// Última vez (epoch ms) que la tarea dio señales de vida —entregó un punto o se la
+// acaba de armar—. El watchdog lo usa para detectar la tarea "colgada" (ver
+// `revisarSeguimiento`).
+const CLAVE_ULTIMO_PUNTO = 'woodtools.ultimo_punto_seguimiento'
 
 /** Tope de la cola: si se pasa, se descartan los puntos más viejos. */
 const MAX_EN_COLA = 500
@@ -80,6 +84,37 @@ async function leerContexto(): Promise<ContextoSeguimiento | null> {
   if (!crudo) return null
   try {
     return JSON.parse(crudo) as ContextoSeguimiento
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Cuánto puede estar la tarea sin entregar un punto antes de tratarla como
+ * "colgada" y reiniciarla. En los Samsung de gama baja el sistema mata el servicio
+ * y la tarea queda registrada pero muda (`hasStartedLocationUpdatesAsync` sigue
+ * diciendo "sí"). Cuatro minutos: más que cualquier semáforo o parada corta —que no
+ * son cuelgues—, y corto para que el reloj de 5' lo levante enseguida.
+ */
+const UMBRAL_TAREA_COLGADA_MS = 4 * 60_000
+
+/** Deja constancia de que la tarea está viva (entregó un punto o recién se armó). */
+async function marcarPuntoEntregado(): Promise<void> {
+  try {
+    await cacheLocal.setItem(CLAVE_ULTIMO_PUNTO, String(Date.now()))
+  } catch {
+    // Es sólo la señal del watchdog; si falla, el peor caso es un reinicio de más.
+  }
+}
+
+/** Hace cuántos ms que la tarea no da señales de vida (null si nunca registró). */
+async function msDesdeUltimoPunto(): Promise<number | null> {
+  try {
+    const crudo = await cacheLocal.getItem(CLAVE_ULTIMO_PUNTO)
+    if (!crudo) return null
+    const t = Number(crudo)
+    if (!Number.isFinite(t)) return null
+    return Date.now() - t
   } catch {
     return null
   }
@@ -209,9 +244,15 @@ export async function ubicacionActual(): Promise<{ lat: number; lng: number; pre
  * la oficina pueda ver la ubicación es cierto en los dos modos, así que si la
  * tarea ya venía corriendo y no se reescribe la notificación, igual es honesta.)
  */
-async function arrancarTarea(esRecorrido: boolean): Promise<void> {
+async function arrancarTarea(esRecorrido: boolean, forzar = false): Promise<void> {
   const yaCorriendo = await Location.hasStartedLocationUpdatesAsync(TAREA_UBICACION)
-  if (yaCorriendo) return
+  if (yaCorriendo) {
+    // Normalmente, si ya corre no se toca. El watchdog pide `forzar` cuando la tarea
+    // quedó colgada (registrada pero muda): ahí se para y se rearma de cero para
+    // reestablecer la suscripción de ubicación.
+    if (!forzar) return
+    await Location.stopLocationUpdatesAsync(TAREA_UBICACION).catch(() => undefined)
+  }
 
   const { intervaloSeg, distanciaMin } = await parametros()
 
@@ -234,6 +275,10 @@ async function arrancarTarea(esRecorrido: boolean): Promise<void> {
     showsBackgroundLocationIndicator: true,
     activityType: Location.ActivityType.AutomotiveNavigation,
   })
+
+  // Recién armada cuenta como "viva", aunque todavía no haya entregado el primer
+  // punto: así el watchdog no la reinicia en el acto.
+  await marcarPuntoEntregado()
 }
 
 /** Seguimiento de recorrido: se prende al iniciar un viaje y guarda la traza. */
@@ -273,6 +318,7 @@ export async function detenerSeguimiento(vendedorId?: string): Promise<void> {
   if (corriendo) await Location.stopLocationUpdatesAsync(TAREA_UBICACION)
 
   await cacheLocal.removeItem(CLAVE_CONTEXTO)
+  await cacheLocal.removeItem(CLAVE_ULTIMO_PUNTO)
   await vaciarCola()
 
   if (vendedorId) {
@@ -286,6 +332,22 @@ export async function detenerSeguimiento(vendedorId?: string): Promise<void> {
 
 export async function seguimientoActivo(): Promise<boolean> {
   return Location.hasStartedLocationUpdatesAsync(TAREA_UBICACION).catch(() => false)
+}
+
+/**
+ * Reinicia la tarea de verdad: la para y la vuelve a arrancar con el MISMO
+ * contexto. Es la salida del estado "colgada" (registrada pero sin entregar), que
+ * `arrancarTarea` sola no da porque ve `yaCorriendo` y no toca nada. Best-effort:
+ * si falla, el próximo tic de `revisarSeguimiento` lo reintenta.
+ */
+async function rearmarTarea(): Promise<void> {
+  try {
+    const ctx = await leerContexto()
+    if (!ctx) return
+    await arrancarTarea(ctx.rolVisitaId !== null, true)
+  } catch {
+    // No propaga: los llamadores de revisarSeguimiento corren a `void`.
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -436,6 +498,22 @@ export async function revisarSeguimiento(habilitado: boolean): Promise<void> {
     return
   }
 
+  // La tarea DICE estar activa (`activo` = hasStartedLocationUpdatesAsync), pero en
+  // los Samsung de gama baja el sistema mata el servicio y la deja registrada pero
+  // MUDA: el flag miente. Si debería rastrear y hace rato que no llega un punto, se
+  // reinicia de verdad (stop + start). Corre en primer plano (login/foco/reloj de
+  // 5'), así que recupera cuando el vendedor vuelve a la app —con la app en segundo
+  // plano no hay JS que lo detecte—. De paso, a un vendedor quieto (parado en un
+  // cliente) le refresca el pin aunque no se mueva.
+  if (debe && activo) {
+    if (!permisoFondo) return
+    const desde = await msDesdeUltimoPunto()
+    if (desde === null || desde > UMBRAL_TAREA_COLGADA_MS) {
+      await rearmarTarea()
+    }
+    return
+  }
+
   if (!debe && activo) {
     const ctx = await leerContexto()
     // Sólo corta el seguimiento por horario (rolVisitaId null). Un recorrido
@@ -495,6 +573,11 @@ TaskManager.defineTask(TAREA_UBICACION, async ({ data, error }) => {
   const { locations } = (data ?? {}) as { locations?: Location.LocationObject[] }
   const ultima = locations?.at(-1)
   if (!ultima) return
+
+  // Llegó un punto: la tarea está VIVA. El watchdog lo registra para distinguir
+  // "rastreando de verdad" de "registrada pero colgada". Va antes de los cortes de
+  // horario/día: importa que la suscripción entregue, no si este punto se guarda.
+  await marcarPuntoEntregado()
 
   const contexto = await leerContexto()
   if (!contexto) return
