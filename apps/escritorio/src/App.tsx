@@ -18,6 +18,7 @@ import { PaginaClientes } from './paginas/Clientes'
 import { PaginaClientesAConfirmar } from './paginas/ClientesAConfirmar'
 import { PaginaCobranzasVendedores } from './paginas/CobranzasVendedores'
 import { PaginaColaImpresion } from './paginas/ColaImpresion'
+import { PaginaCotizacionVentas } from './paginas/CotizacionVentas'
 import { PaginaDatosTecnicos } from './paginas/DatosTecnicos'
 import { PaginaReporteTecnico } from './paginas/ReporteTecnico'
 import { PaginaEstadoSeguimiento } from './paginas/EstadoSeguimiento'
@@ -167,6 +168,10 @@ export function App() {
           <Route
             path="/ventas/reporte-tecnico"
             element={gate('panel_ventas_reporte_tecnico', <PaginaReporteTecnico vendedorId={sesion.perfil.id} />)}
+          />
+          <Route
+            path="/ventas/cotizacion"
+            element={gate('panel_ventas_cotizaciones', <PaginaCotizacionVentas />)}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -372,6 +377,7 @@ function BarraLateral({
     { a: '/', icono: '▦', texto: 'Tablero' },
     { a: '/ventas/datos-tecnicos', icono: '🧰', texto: 'Cargar datos técnicos', permiso: 'panel_ventas_datos_tecnicos' },
     { a: '/ventas/reporte-tecnico', icono: '📋', texto: 'Reporte técnico', permiso: 'panel_ventas_reporte_tecnico' },
+    { a: '/ventas/cotizacion', icono: '🧮', texto: 'Cotización', permiso: 'panel_ventas_cotizaciones' },
     { a: '/mapa', icono: '◉', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
     { a: '/estado-seguimiento', icono: '📡', texto: 'Estado de geolocalización', solo27o12: true },
     { a: '/clientes-mapa', icono: '🗺', texto: 'Mapa', permiso: 'panel_mapa_clientes' },

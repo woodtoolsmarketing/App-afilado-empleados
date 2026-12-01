@@ -6,6 +6,7 @@ import {
 } from '@woodtools/compartido'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import {
   listarFichas,
@@ -168,6 +169,12 @@ function DetalleFicha({
   alMarcar: (estado: 'pendiente' | 'concretada' | 'no_concretada') => void
   marcando: boolean
 }) {
+  const navegar = useNavigate()
+  const herramientaResumen = (() => {
+    const h = etiquetaTipoHerramienta(ficha.tipo_herramienta, ficha.tipo_otros)
+    const m = resumenMedidas(ficha.medidas)
+    return m ? `${h} ${m}` : h
+  })()
   return (
     <section className="tarjeta" style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -199,29 +206,62 @@ function DetalleFicha({
       <h3 style={{ marginBottom: 6 }}>Medidas</h3>
       <TablaMedidas medidas={ficha.medidas} />
 
-      {/* Estado de la cotización. Crear/rehacer la cotización se hace desde la app
-          (el cotizador del panel viene en el próximo paso). */}
-      {ficha.cotizacion_id ? (
-        <div style={{ marginTop: 14 }}>
-          <h3 style={{ marginBottom: 6 }}>Estado de la cotización</h3>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="chico" disabled={marcando} onClick={() => alMarcar('concretada')}>
-              ✓ Aprobada
-            </button>
-            <button className="chico" disabled={marcando} onClick={() => alMarcar('pendiente')}>
-              ○ Pendiente
-            </button>
-            <button className="chico peligro" disabled={marcando} onClick={() => alMarcar('no_concretada')}>
-              ✕ Rechazada
-            </button>
-          </div>
-        </div>
-      ) : (
-        <p className="vacio" style={{ marginTop: 14 }}>
-          Esta ficha todavía no tiene cotización. Por ahora la cotización se arma desde la app; el
-          cotizador en el panel viene en el próximo paso.
-        </p>
-      )}
+      {/* Cotización: realizar una (si no hay) o ver/rehacer (si hay) + estado. */}
+      <div style={{ marginTop: 14 }}>
+        <h3 style={{ marginBottom: 6 }}>Cotización</h3>
+        {!ficha.cotizacion_id ? (
+          <button
+            className="primario"
+            onClick={() =>
+              navegar('/ventas/cotizacion', {
+                state: {
+                  fichaId: ficha.id,
+                  clientePrefill: {
+                    clienteId: ficha.cliente_id,
+                    senores: ficha.cliente_nombre,
+                    cuit: ficha.cliente_cuit ?? undefined,
+                  },
+                  herramientaPrefill: herramientaResumen,
+                },
+              })
+            }
+          >
+            Realizar cotización
+          </button>
+        ) : (
+          <>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+              <button
+                className="chico"
+                onClick={() => navegar('/ventas/cotizacion', { state: { verId: ficha.cotizacion_id } })}
+              >
+                Ver
+              </button>
+              <button
+                className="chico"
+                onClick={() =>
+                  navegar('/ventas/cotizacion', {
+                    state: { rehacerId: ficha.cotizacion_id, fichaId: ficha.id },
+                  })
+                }
+              >
+                Rehacer / nueva
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="chico" disabled={marcando} onClick={() => alMarcar('concretada')}>
+                ✓ Aprobada
+              </button>
+              <button className="chico" disabled={marcando} onClick={() => alMarcar('pendiente')}>
+                ○ Pendiente
+              </button>
+              <button className="chico peligro" disabled={marcando} onClick={() => alMarcar('no_concretada')}>
+                ✕ Rechazada
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </section>
   )
 }
