@@ -362,14 +362,58 @@ function rutaDeOutlook(): string | null {
   }
 }
 
+/** Escapa lo mínimo para meter texto plano adentro de un HTML. */
+function escaparHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
 /**
- * Abre Outlook con un mail nuevo LISTO PARA ENVIAR: la cotización adjunta, y el
- * destinatario / asunto / cuerpo ya puestos. El vendedor revisa y toca Enviar;
- * sale desde la cuenta (ventas@) que tenga ese Outlook. No se guarda ninguna
- * contraseña: lo manda el Outlook del usuario.
+ * Script de PowerShell que arma el mail POR COM (automatizando Outlook), en vez
+ * de un `mailto`. ¿Por qué? Cuando el `mailto` lleva cuerpo, Outlook NO inserta
+ * la firma (comportamiento conocido). Pidiendo el Inspector de un mail nuevo,
+ * Outlook mete la firma por defecto en el HTMLBody; nosotros le anteponemos el
+ * saludo. Así sale: saludo + firma + adjunto, y desde la cuenta ventas@ si está
+ * configurada en ese Outlook. Lee los datos de un JSON (UTF-8) para no pelear
+ * con comillas/acentos. Sólo MUESTRA el mail (Display): lo manda la persona.
+ */
+const SCRIPT_MAIL_COM = `param([string]$Datos)
+$ErrorActionPreference = 'Stop'
+try {
+  $raw = [System.IO.File]::ReadAllText($Datos, [System.Text.Encoding]::UTF8)
+  $j = $raw | ConvertFrom-Json
+  $ol = New-Object -ComObject Outlook.Application
+  $mail = $ol.CreateItem(0)
+  try {
+    foreach ($acc in $ol.Session.Accounts) {
+      if ($acc.SmtpAddress -and $acc.SmtpAddress.ToLower() -eq 'ventas@woodtools.com.ar') {
+        $mail.SendUsingAccount = $acc
+        break
+      }
+    }
+  } catch {}
+  $insp = $mail.GetInspector
+  $firma = $mail.HTMLBody
+  if ($j.para)   { $mail.To = [string]$j.para }
+  if ($j.asunto) { $mail.Subject = [string]$j.asunto }
+  if ($j.adjunto -and (Test-Path -LiteralPath $j.adjunto)) { [void]$mail.Attachments.Add([string]$j.adjunto) }
+  $cuerpo = '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' + [string]$j.cuerpoHtml + '</div>'
+  $mail.HTMLBody = $cuerpo + $firma
+  $mail.Display($false)
+  exit 0
+} catch {
+  exit 1
+}
+`
+
+/**
+ * Abre Outlook con un mail nuevo LISTO PARA ENVIAR: la cotización adjunta, el
+ * destinatario / asunto / cuerpo ya puestos, Y LA FIRMA del Outlook. El vendedor
+ * revisa y toca Enviar; sale desde ventas@ si esa cuenta está en ese Outlook. No
+ * se guarda ninguna contraseña: lo manda el Outlook del usuario.
  *
- * Si no hay Outlook, cae al compose del cliente de mail por defecto (sin
- * adjunto) y deja el PDF en una carpeta temporal para adjuntarlo a mano.
+ * Camino principal: COM (PowerShell). Si falla —Outlook "nuevo" (Store) no
+ * soporta COM, o no está instalado— cae al `mailto` (sin firma, pero abre algo)
+ * y deja el PDF en una carpeta temporal para adjuntarlo a mano.
  */
 ipcMain.handle(
   'abrir-mail-outlook',
@@ -378,17 +422,66 @@ ipcMain.handle(
       const archivo = String(nombre ?? 'Cotizacion.pdf').replace(/[\\/:*?"<>|]/g, '-')
       const ruta = path.join(os.tmpdir(), archivo)
       fs.writeFileSync(ruta, Buffer.from(String(pdfBase64 ?? ''), 'base64'))
-      const mailto =
-        'mailto:' +
-        String(para ?? '').trim() +
-        '?subject=' +
-        encodeURIComponent(String(asunto ?? '')) +
-        '&body=' +
-        encodeURIComponent(String(cuerpo ?? ''))
 
+      const cuerpoHtml = escaparHtml(String(cuerpo ?? '')).replace(/\r?\n/g, '<br>')
+      const datos = {
+        para: String(para ?? '').trim(),
+        asunto: String(asunto ?? ''),
+        cuerpoHtml,
+        adjunto: ruta,
+      }
+
+      // 1) Camino principal: COM. Escribimos JSON + .ps1 en temp y esperamos el exit.
+      const sello = Date.now()
+      const rutaJson = path.join(os.tmpdir(), `wt-mail-${sello}.json`)
+      const rutaPs = path.join(os.tmpdir(), `wt-mail-${sello}.ps1`)
+      let okCom = false
+      try {
+        fs.writeFileSync(rutaJson, JSON.stringify(datos), 'utf8')
+        fs.writeFileSync(rutaPs, SCRIPT_MAIL_COM, 'utf8')
+        okCom = await new Promise<boolean>((resolver) => {
+          const p = spawn(
+            'powershell.exe',
+            ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', rutaPs, '-Datos', rutaJson],
+            { windowsHide: true },
+          )
+          let listo = false
+          const corte = setTimeout(() => {
+            if (!listo) {
+              listo = true
+              try {
+                p.kill()
+              } catch {
+                /* noop */
+              }
+              resolver(false)
+            }
+          }, 40000)
+          p.on('error', () => {
+            if (!listo) {
+              listo = true
+              clearTimeout(corte)
+              resolver(false)
+            }
+          })
+          p.on('exit', (codigo) => {
+            if (!listo) {
+              listo = true
+              clearTimeout(corte)
+              resolver(codigo === 0)
+            }
+          })
+        })
+      } catch {
+        okCom = false
+      }
+      if (okCom) return { ok: true, adjunto: true, ruta }
+
+      // 2) Fallback: mailto (sin firma). Al menos abre el compose con el adjunto.
+      const mailto =
+        'mailto:' + datos.para + '?subject=' + encodeURIComponent(datos.asunto)
       const exe = rutaDeOutlook()
       if (exe) {
-        // /c ipm.note = mail nuevo; /m = destinatario/asunto/cuerpo; /a = adjunto.
         const proceso = spawn(exe, ['/c', 'ipm.note', '/m', mailto, '/a', ruta], {
           detached: true,
           stdio: 'ignore',
