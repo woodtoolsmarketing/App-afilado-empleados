@@ -8,10 +8,19 @@
       terceros. Las únicas conexiones salientes son a Supabase (datos y
       Realtime) y a los servidores de mosaicos del mapa, que llegan como
       imágenes y no pueden ejecutar nada.
+
+      Excepción (módulo de Ventas): el COTIZADOR (el mismo de la web/app) se
+      embebe en un <iframe srcdoc> y ese HTML trae sus scripts INLINE (jsPDF,
+      app.js, el puente). Un iframe srcdoc —y también uno por blob:— HEREDA el
+      CSP del padre (verificado en Chromium), así que sin 'unsafe-inline' sus
+      scripts no corren y la página queda en blanco; jsPDF además usa eval para
+      armar el PDF. Por eso script-src suma 'unsafe-inline' 'unsafe-eval'. Es un
+      panel interno y el cotizador es código propio; el endurecimiento fino
+      (servir el cotizador por un protocolo propio con su CSP) queda para después.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self' data:;"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; frame-src 'self' blob: data:; img-src 'self' data: blob: https:; media-src 'self' https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self' data:;"
     />
     <title>WoodTools · Panel de administración</title>
   </head>
