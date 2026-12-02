@@ -89,6 +89,7 @@ export interface FichaTecnica {
   codigo_herramienta: string | null
   aplicacion: string | null
   maquina: string | null
+  descripcion: string | null
   plano_numero: string | null
   plano_dwg_ruta: string | null
   plano_preview_url: string | null
@@ -118,6 +119,8 @@ export interface FormularioFicha {
   codigo_herramienta: string
   aplicacion: string
   maquina: string
+  /** Descripción libre de la herramienta (la precarga un antecedente; texto). */
+  descripcion: string
   /** El número de plano de AutoCAD (lo único que se guarda del AutoCAD). */
   plano_numero: string
 }
@@ -143,6 +146,7 @@ export const FORMULARIO_FICHA_VACIO: FormularioFicha = {
   codigo_herramienta: '',
   aplicacion: '',
   maquina: '',
+  descripcion: '',
   plano_numero: '',
 }
 
@@ -215,6 +219,7 @@ export interface PayloadFicha {
   codigo_herramienta: string | null
   aplicacion: string | null
   maquina: string | null
+  descripcion: string | null
   plano_numero: string | null
 }
 
@@ -240,6 +245,7 @@ export function payloadFichaDesdeFormulario(form: FormularioFicha): PayloadFicha
     codigo_herramienta: limpio(form.codigo_herramienta),
     aplicacion: limpio(form.aplicacion),
     maquina: limpio(form.maquina),
+    descripcion: limpio(form.descripcion),
     plano_numero: limpio(form.plano_numero),
   }
 }
@@ -258,6 +264,7 @@ export function formularioDesdeFicha(ficha: FichaTecnica): FormularioFicha {
     codigo_herramienta: ficha.codigo_herramienta ?? '',
     aplicacion: ficha.aplicacion ?? '',
     maquina: ficha.maquina ?? '',
+    descripcion: ficha.descripcion ?? '',
     plano_numero: ficha.plano_numero ?? '',
   }
 }
