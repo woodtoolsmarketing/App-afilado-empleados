@@ -595,6 +595,8 @@ function AntecedentesInline({
   const clienteNombre = form.cliente?.razon_social ?? (form.cliente_nombre.trim() || null)
   const hayCliente = !!clienteId || !!clienteNombre
   const [selId, setSelId] = useState('')
+  const [filtroTipo, setFiltroTipo] = useState('')
+  const [filtroAnio, setFiltroAnio] = useState('')
 
   const { data: lista } = useQuery({
     queryKey: ['antecedentes-inline', clienteId ?? clienteNombre ?? ''],
@@ -603,43 +605,91 @@ function AntecedentesInline({
     staleTime: 60_000,
   })
 
-  // Al cambiar de cliente, se limpia la selección.
+  // Al cambiar de cliente se limpia la selección y los filtros.
   useEffect(() => {
     setSelId('')
+    setFiltroTipo('')
+    setFiltroAnio('')
   }, [clienteId, clienteNombre])
+  // Al cambiar un filtro, se limpia la selección (la de antes puede quedar fuera).
+  useEffect(() => {
+    setSelId('')
+  }, [filtroTipo, filtroAnio])
 
   if (!hayCliente) return null
   const antecedentes = lista ?? []
+  // Tipo (inferido de la descripción) y año de cada antecedente, para los filtros.
+  const conMeta = antecedentes.map((a) => ({
+    a,
+    tipo: inferirTipo(a.descripcion ?? ''),
+    anio: a.fecha ? a.fecha.slice(0, 4) : '',
+  }))
+  const tiposPresentes = Array.from(new Set(conMeta.map((x) => x.tipo)))
+  const anios = Array.from(new Set(conMeta.map((x) => x.anio).filter(Boolean))).sort().reverse()
+  const filtrados = conMeta.filter(
+    (x) => (!filtroTipo || x.tipo === filtroTipo) && (!filtroAnio || x.anio === filtroAnio),
+  )
   const sel = antecedentes.find((a) => a.id === selId) ?? null
+
+  if (antecedentes.length === 0) {
+    return (
+      <div className="campo">
+        <label>Cotizaciones anteriores de este cliente</label>
+        <p style={{ color: 'var(--tinta-tenue)', fontSize: 13, margin: '2px 0 0' }}>
+          No tiene cotizaciones anteriores cargadas.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="campo">
       <label htmlFor="antec">Cotizaciones anteriores de este cliente</label>
-      {antecedentes.length === 0 ? (
-        <p style={{ color: 'var(--tinta-tenue)', fontSize: 13, margin: '2px 0 0' }}>
-          No tiene cotizaciones anteriores cargadas.
-        </p>
-      ) : (
-        <>
-          <select
-            id="antec"
-            value={selId}
-            onChange={(e) => {
-              setSelId(e.target.value)
-              const a = antecedentes.find((x) => x.id === e.target.value)
-              if (a) onAplicar(a)
-            }}
-          >
-            <option value="">— Traer de una cotización anterior ({antecedentes.length}) —</option>
-            {antecedentes.map((a) => (
-              <option key={a.id} value={a.id}>
-                {etiquetaAntecedente(a)}
+      <div className="fila" style={{ marginBottom: 6 }}>
+        <div className="campo">
+          <label htmlFor="f-tipo" style={{ fontSize: 12 }}>
+            Herramienta
+          </label>
+          <select id="f-tipo" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
+            <option value="">Todas</option>
+            {tiposPresentes.map((t) => (
+              <option key={t} value={t}>
+                {etiquetaTipoHerramienta(t, null)}
               </option>
             ))}
           </select>
-          {sel ? <AntecedenteDatosEditables a={sel} /> : null}
-        </>
-      )}
+        </div>
+        <div className="campo">
+          <label htmlFor="f-anio" style={{ fontSize: 12 }}>
+            Año
+          </label>
+          <select id="f-anio" value={filtroAnio} onChange={(e) => setFiltroAnio(e.target.value)}>
+            <option value="">Todos</option>
+            {anios.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <select
+        id="antec"
+        value={selId}
+        onChange={(e) => {
+          setSelId(e.target.value)
+          const a = antecedentes.find((x) => x.id === e.target.value)
+          if (a) onAplicar(a)
+        }}
+      >
+        <option value="">— Traer de una cotización anterior ({filtrados.length}) —</option>
+        {filtrados.map(({ a }) => (
+          <option key={a.id} value={a.id}>
+            {etiquetaAntecedente(a)}
+          </option>
+        ))}
+      </select>
+      {sel ? <AntecedenteDatosEditables a={sel} /> : null}
     </div>
   )
 }
