@@ -21,6 +21,7 @@ import { usarSesion } from '../nucleo/sesion'
 import { marcarEstadoCotizacion, type EstadoCotizacion } from '../servicios/cotizaciones'
 import {
   contadoresCotizacionesVentas,
+  eliminarFicha,
   listarFichas,
   type FichaConRelaciones,
 } from '../servicios/fichasTecnicas'
@@ -34,8 +35,9 @@ type Filtro = 'todas' | 'mias'
  * "REPORTE TÉCNICO" (módulo Ventas, celular).
  *
  * Las fichas cargadas —las propias y las del compañero—, con los contadores de
- * cotizaciones arriba. Al tocar una ficha se ve completa, con el estado de su
- * cotización (rechazada / pendiente / aprobada).
+ * cotizaciones arriba. Al tocar una ficha se ve completa. El estado de la
+ * cotización se ve y se cambia con los 3 botones (toggle): el activo queda
+ * pintado (✕ rojo · ○ azul · ✓ verde). Se pueden eliminar fichas.
  */
 export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'ReporteTecnicoVentas'>) {
   const estilos = usarEstilos()
@@ -58,15 +60,26 @@ export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'Repo
     enabled: !!vendedorId,
   })
 
+  function invalidar() {
+    void qc.invalidateQueries({ queryKey: ['fichas'] })
+    void qc.invalidateQueries({ queryKey: ['contadores-ventas'] })
+    void qc.invalidateQueries({ queryKey: ['cotizaciones'] })
+  }
+
   const marcar = useMutation({
     mutationFn: ({ id, estado }: { id: string; estado: EstadoCotizacion }) =>
       marcarEstadoCotizacion(id, estado),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['fichas'] })
-      void qc.invalidateQueries({ queryKey: ['contadores-ventas'] })
-      void qc.invalidateQueries({ queryKey: ['cotizaciones'] })
-    },
+    onSuccess: invalidar,
     onError: (e: Error) => Alert.alert('No se pudo marcar', e.message),
+  })
+
+  const borrar = useMutation({
+    mutationFn: (id: string) => eliminarFicha(id),
+    onSuccess: () => {
+      invalidar()
+      setAbiertaId(null)
+    },
+    onError: (e: Error) => Alert.alert('No se pudo eliminar', e.message),
   })
 
   const visibles = useMemo(() => {
@@ -120,6 +133,13 @@ export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'Repo
                 if (f.cotizacion_id) marcar.mutate({ id: f.cotizacion_id, estado })
               }}
               marcando={marcar.isPending}
+              alBorrar={() =>
+                Alert.alert('Eliminar ficha', `¿Eliminar la ficha técnica de ${f.cliente_nombre}?`, [
+                  { text: 'Cancelar', style: 'cancel' },
+                  { text: 'Eliminar', style: 'destructive', onPress: () => borrar.mutate(f.id) },
+                ])
+              }
+              borrando={borrar.isPending}
             />
           ))
         )}
@@ -141,6 +161,8 @@ function FilaFicha({
   navigation,
   alMarcar,
   marcando,
+  alBorrar,
+  borrando,
 }: {
   ficha: FichaConRelaciones
   abierta: boolean
@@ -148,9 +170,14 @@ function FilaFicha({
   navigation: NavReporte
   alMarcar: (estado: EstadoCotizacion) => void
   marcando: boolean
+  alBorrar: () => void
+  borrando: boolean
 }) {
   const estilos = usarEstilos()
   const tieneCotizacion = !!ficha.cotizacion_id
+  const herramientaConCodigo = ficha.codigo_herramienta
+    ? `${ficha.codigo_herramienta} · ${resumenHerramienta(ficha)}`
+    : resumenHerramienta(ficha)
   return (
     <View style={estilos.fila}>
       <Pressable onPress={alTocar} style={estilos.filaCabecera}>
@@ -166,15 +193,15 @@ function FilaFicha({
 
       {abierta ? (
         <View style={estilos.detalle}>
-          <BarraEstado estado={ficha.cotizacion?.estado ?? null} total={ficha.cotizacion?.total ?? null} />
           <Dato etiqueta="Vendedor" valor={ficha.vendedor?.nombre_completo} />
           <Dato etiqueta="Código de herramienta" valor={ficha.codigo_herramienta} />
+          {ficha.descripcion ? <Dato etiqueta="Descripción" valor={ficha.descripcion} /> : null}
           <Dato etiqueta="Aplicación" valor={ficha.aplicacion} />
           <Dato etiqueta="Máquina" valor={ficha.maquina} />
           <Dato etiqueta="N° de plano" valor={ficha.plano_numero} />
           <MedidasDetalle medidas={ficha.medidas} />
 
-          {/* Cotización: realizar una (si no hay) o ver/rehacer (si hay). */}
+          {/* Cotización: realizar una (si no hay) o ver/rehacer + estado (toggle). */}
           <View style={{ marginTop: espaciado.sm }}>
             {!tieneCotizacion ? (
               <BotonPrincipal
@@ -186,7 +213,7 @@ function FilaFicha({
                       senores: ficha.cliente_nombre,
                       cuit: ficha.cliente_cuit ?? undefined,
                     },
-                    herramientaPrefill: resumenHerramienta(ficha),
+                    herramientaPrefill: herramientaConCodigo,
                     fichaId: ficha.id,
                   })
                 }
@@ -212,14 +239,19 @@ function FilaFicha({
                     />
                   </View>
                 </View>
-                <Text style={estilos.datoEtiqueta}>Marcar la cotización como:</Text>
-                <View style={estilos.botonera}>
-                  <BotonEstado etiqueta="✕ Rechazada" color="#e01b24" alTocar={() => alMarcar('no_concretada')} deshabilitado={marcando} />
-                  <BotonEstado etiqueta="○ Pendiente" alTocar={() => alMarcar('pendiente')} deshabilitado={marcando} />
-                  <BotonEstado etiqueta="✓ Aprobada" color="#00a152" alTocar={() => alMarcar('concretada')} deshabilitado={marcando} />
-                </View>
+                <Text style={estilos.datoEtiqueta}>Estado de la cotización:</Text>
+                <ToggleEstadoMovil
+                  estado={ficha.cotizacion?.estado ?? 'pendiente'}
+                  onCambiar={alMarcar}
+                  deshabilitado={marcando}
+                />
+                {ficha.cotizacion?.total ? <Text style={estilos.datoValor}>Total: {ficha.cotizacion.total}</Text> : null}
               </>
             )}
+          </View>
+
+          <View style={{ marginTop: espaciado.sm }}>
+            <BotonSecundario titulo="🗑 Eliminar ficha" alTocar={alBorrar} cargando={borrando} />
           </View>
         </View>
       ) : null}
@@ -227,63 +259,46 @@ function FilaFicha({
   )
 }
 
-function BotonEstado({
-  etiqueta,
-  alTocar,
+/**
+ * Los 3 botones de estado que ADEMÁS muestran el estado actual: el activo queda
+ * pintado (✕ rojo = rechazada · ○ azul = pendiente · ✓ verde = aprobada). Una
+ * cotización nace 'pendiente' → por default el del medio.
+ */
+function ToggleEstadoMovil({
+  estado,
+  onCambiar,
   deshabilitado,
-  color,
 }: {
-  etiqueta: string
-  alTocar: () => void
+  estado: string | null
+  onCambiar: (e: EstadoCotizacion) => void
   deshabilitado?: boolean
-  color?: string
 }) {
   const estilos = usarEstilos()
-  return (
-    <Pressable
-      onPress={alTocar}
-      disabled={deshabilitado}
-      style={[
-        estilos.botonEstado,
-        color ? { backgroundColor: color, borderColor: color } : null,
-        deshabilitado && { opacity: 0.5 },
-      ]}
-    >
-      <Text style={[estilos.botonEstadoTexto, color ? { color: '#fff' } : null]}>{etiqueta}</Text>
-    </Pressable>
-  )
-}
-
-/** La barra de 3 estados: rechazada ✕ · pendiente ○ · aprobada ✓. */
-function BarraEstado({ estado, total }: { estado: string | null; total: string | null }) {
-  const estilos = usarEstilos()
   const { colores } = usarTema()
-  if (!estado) return <Text style={estilos.sinCotizar}>Sin cotización todavía.</Text>
-
-  const pasos: { clave: string; etiqueta: string; icono: string; color: string }[] = [
-    { clave: 'no_concretada', etiqueta: 'Rechazada', icono: '✕', color: colores.rojo ?? '#e01b24' },
-    { clave: 'pendiente', etiqueta: 'Pendiente', icono: '○', color: colores.azul ?? '#2563eb' },
-    { clave: 'concretada', etiqueta: 'Aprobada', icono: '✓', color: colores.verde ?? '#00a152' },
+  const pasos: { clave: EstadoCotizacion; icono: string; color: string }[] = [
+    { clave: 'no_concretada', icono: '✕', color: colores.rojo ?? '#e01b24' },
+    { clave: 'pendiente', icono: '○', color: colores.azul ?? '#2563eb' },
+    { clave: 'concretada', icono: '✓', color: colores.verde ?? '#00a152' },
   ]
   return (
-    <View style={estilos.barra}>
+    <View style={estilos.botonera}>
       {pasos.map((p) => {
         const activo = p.clave === estado
         return (
-          <View
+          <Pressable
             key={p.clave}
+            onPress={() => onCambiar(p.clave)}
+            disabled={deshabilitado}
             style={[
-              estilos.paso,
-              activo ? { backgroundColor: p.color } : { borderWidth: 1, borderColor: colores.borde, opacity: 0.55 },
+              estilos.botonEstado,
+              activo ? { backgroundColor: p.color, borderColor: p.color } : null,
+              deshabilitado && { opacity: 0.5 },
             ]}
           >
-            <Text style={[estilos.pasoTexto, activo ? { color: '#fff' } : { color: colores.tintaTenue }]}>
-              {p.icono} {p.etiqueta}
-            </Text>
-          </View>
+            <Text style={[estilos.botonEstadoTexto, activo ? { color: '#fff' } : null]}>{p.icono}</Text>
+          </Pressable>
         )
       })}
-      {total ? <Text style={estilos.total}>{total}</Text> : null}
     </View>
   )
 }
@@ -402,17 +417,12 @@ const usarEstilos = hojaDeTema((t) => ({
   puntoEstado: { width: 28, height: 28, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   puntoTexto: { color: '#fff', fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.sm },
   detalle: { marginTop: espaciado.sm, gap: 2, borderTopWidth: 1, borderTopColor: t.colores.borde, paddingTop: espaciado.sm },
-  barra: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.xs, alignItems: 'center', marginBottom: espaciado.xs },
-  paso: { paddingVertical: 4, paddingHorizontal: espaciado.sm, borderRadius: 999 },
-  pasoTexto: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.xs },
-  total: { marginLeft: 'auto', fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.sm, color: t.colores.tinta },
-  sinCotizar: { fontFamily: t.tipografia.familia.cuerpo, fontSize: t.tipografia.tamano.xs, color: t.colores.tintaTenue, marginBottom: espaciado.xs },
   datoEtiqueta: { fontFamily: t.tipografia.familia.liviana, fontSize: t.tipografia.tamano.micro, color: t.colores.tintaTenue, marginTop: espaciado.xs },
   datoValor: { fontFamily: t.tipografia.familia.cuerpo, fontSize: t.tipografia.tamano.sm, color: t.colores.tinta },
   botonera: { flexDirection: 'row', gap: espaciado.xs, marginTop: espaciado.xs },
   botonEstado: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     borderWidth: 2,
     borderColor: t.colores.borde,
     borderRadius: radios.sm,
@@ -420,5 +430,5 @@ const usarEstilos = hojaDeTema((t) => ({
     justifyContent: 'center',
     backgroundColor: t.colores.panelClaro,
   },
-  botonEstadoTexto: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.xs, color: t.colores.tinta },
+  botonEstadoTexto: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.base, color: t.colores.tinta },
 }))
