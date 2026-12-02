@@ -219,7 +219,10 @@ function AccionesPdf({
 
   async function mandarPorMail() {
     const asunto = `Cotización${clienteNombre ? ' — ' + clienteNombre : ''} · WoodTools`
-    const cuerpo = `Hola,\n\nTe adjuntamos la cotización solicitada.\n\nSaludos,\nWoodTools S.R.L.`
+    // Cerramos con "Saludos," nada más: el nombre y los datos los pone la FIRMA
+    // que tiene configurada ese Outlook (no la hardcodeamos, así cada uno manda
+    // con la suya). Dejamos un par de saltos para que la firma caiga debajo.
+    const cuerpo = `Hola,\n\nTe adjuntamos la cotización solicitada.\n\nSaludos,\n`
     const api = window.woodtools?.abrirMailOutlook
     if (!api) {
       // Fuera de Electron (dev/navegador): abrir el compose del cliente por defecto.
