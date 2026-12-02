@@ -5,6 +5,7 @@ import {
   TIPOS_HERRAMIENTA_VENTA,
   etiquetaTipoHerramienta,
   formularioDesdeFicha,
+  payloadFichaDesdeFormulario,
   resumenMedidas,
   validarFicha,
   type CampoMedida,
@@ -13,6 +14,7 @@ import {
 } from '@woodtools/compartido'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import {
   actualizarFicha,
@@ -31,6 +33,7 @@ import { buscarClientes } from '../servicios/notasPedido'
  */
 export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
   const qc = useQueryClient()
+  const navegar = useNavigate()
   const [form, setForm] = useState<FormularioFicha>(FORMULARIO_FICHA_VACIO)
   const [editandoId, setEditandoId] = useState<string | null>(null)
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -80,6 +83,45 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
     setErrores(val.errores)
     if (!val.valido) return
     guardar.mutate()
+  }
+
+  // Guardar la ficha y cotizarla de una: se guarda la ficha y se abre el
+  // cotizador precargado y enganchado a ella, así quedan JUNTAS en el historial.
+  const cotizar = useMutation({
+    mutationFn: async (): Promise<string> => {
+      if (editandoId) {
+        await actualizarFicha(editandoId, form)
+        return editandoId
+      }
+      const creada = await crearFicha(form, vendedorId)
+      return creada.id
+    },
+    onSuccess: (fichaId) => {
+      void qc.invalidateQueries({ queryKey: ['fichas-mias'] })
+      void qc.invalidateQueries({ queryKey: ['fichas-todas'] })
+      const payload = payloadFichaDesdeFormulario(form)
+      const herr = etiquetaTipoHerramienta(payload.tipo_herramienta, payload.tipo_otros)
+      const resumen = resumenMedidas(payload.medidas)
+      navegar('/ventas/cotizacion', {
+        state: {
+          fichaId,
+          clientePrefill: {
+            clienteId: form.cliente?.cliente_id ?? null,
+            senores: payload.cliente_nombre,
+            cuit: payload.cliente_cuit ?? undefined,
+          },
+          herramientaPrefill: resumen ? `${herr} ${resumen}` : herr,
+        },
+      })
+    },
+    onError: (e: Error) => setMensaje(`No se pudo guardar: ${e.message}`),
+  })
+
+  function alGuardarYCotizar() {
+    const val = validarFicha(form)
+    setErrores(val.errores)
+    if (!val.valido) return
+    cotizar.mutate()
   }
 
   const camposMedida = CAMPOS_MEDIDA_POR_TIPO[form.tipo_herramienta]
@@ -214,10 +256,17 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
         </div>
 
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <button className="primario" onClick={alGuardar} disabled={guardar.isPending}>
-            {editandoId ? 'Guardar cambios' : 'Guardar ficha'}
+          <button
+            className="primario"
+            onClick={alGuardarYCotizar}
+            disabled={guardar.isPending || cotizar.isPending}
+          >
+            🧮 Guardar y cotizar
           </button>
-          <button className="chico" onClick={limpiar} disabled={guardar.isPending}>
+          <button className="chico" onClick={alGuardar} disabled={guardar.isPending || cotizar.isPending}>
+            {editandoId ? 'Guardar cambios' : 'Sólo guardar ficha'}
+          </button>
+          <button className="chico" onClick={limpiar} disabled={guardar.isPending || cotizar.isPending}>
             Limpiar
           </button>
         </div>

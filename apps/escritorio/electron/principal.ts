@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, execSync } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import fs from 'node:fs'
@@ -342,6 +342,68 @@ ipcMain.handle('abrir-externo', async (_evento, url: string) => {
 })
 
 ipcMain.handle('version', () => app.getVersion())
+
+/**
+ * Dónde está instalado Outlook, según el registro de Windows (App Paths). Es la
+ * forma confiable: `outlook.exe` no suele estar en el PATH, pero su ruta está
+ * siempre acá. Null si no está instalado.
+ */
+function rutaDeOutlook(): string | null {
+  try {
+    const salida = execSync(
+      'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\OUTLOOK.EXE" /ve',
+      { encoding: 'utf8', windowsHide: true },
+    )
+    const m = salida.match(/REG_SZ\s+(.+?\.EXE)/i)
+    const ruta = m ? m[1].trim() : null
+    return ruta && fs.existsSync(ruta) ? ruta : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Abre Outlook con un mail nuevo LISTO PARA ENVIAR: la cotización adjunta, y el
+ * destinatario / asunto / cuerpo ya puestos. El vendedor revisa y toca Enviar;
+ * sale desde la cuenta (ventas@) que tenga ese Outlook. No se guarda ninguna
+ * contraseña: lo manda el Outlook del usuario.
+ *
+ * Si no hay Outlook, cae al compose del cliente de mail por defecto (sin
+ * adjunto) y deja el PDF en una carpeta temporal para adjuntarlo a mano.
+ */
+ipcMain.handle(
+  'abrir-mail-outlook',
+  async (_evento, pdfBase64: unknown, nombre: unknown, para: unknown, asunto: unknown, cuerpo: unknown) => {
+    try {
+      const archivo = String(nombre ?? 'Cotizacion.pdf').replace(/[\\/:*?"<>|]/g, '-')
+      const ruta = path.join(os.tmpdir(), archivo)
+      fs.writeFileSync(ruta, Buffer.from(String(pdfBase64 ?? ''), 'base64'))
+      const mailto =
+        'mailto:' +
+        String(para ?? '').trim() +
+        '?subject=' +
+        encodeURIComponent(String(asunto ?? '')) +
+        '&body=' +
+        encodeURIComponent(String(cuerpo ?? ''))
+
+      const exe = rutaDeOutlook()
+      if (exe) {
+        // /c ipm.note = mail nuevo; /m = destinatario/asunto/cuerpo; /a = adjunto.
+        const proceso = spawn(exe, ['/c', 'ipm.note', '/m', mailto, '/a', ruta], {
+          detached: true,
+          stdio: 'ignore',
+        })
+        proceso.on('error', () => {})
+        proceso.unref()
+        return { ok: true, adjunto: true, ruta }
+      }
+      await shell.openExternal(mailto)
+      return { ok: true, adjunto: false, ruta }
+    } catch (e) {
+      return { ok: false, motivo: (e as Error).message }
+    }
+  },
+)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // El instalador de la app, guardado acá y servido a la red de la oficina

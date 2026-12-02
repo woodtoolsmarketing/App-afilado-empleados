@@ -61,6 +61,35 @@ export async function guardarCotizacion(params: {
   return id
 }
 
+/** Una cotización que NO salió de una ficha técnica (hecha suelta desde "Cotización"). */
+export interface CotizacionSuelta {
+  id: string
+  cliente_id: string | null
+  cliente_nombre: string
+  herramientas: string[]
+  estado: EstadoCotizacion
+  total: string | null
+  creado_en: string
+  vendedor: { nombre_completo: string; codigo_vendedor: string | null } | null
+}
+
+/** Las cotizaciones SIN ficha técnica (ficha_id null), para el historial del Reporte técnico. */
+export async function listarCotizacionesSueltas(
+  opts: { vendedorId?: string } = {},
+): Promise<CotizacionSuelta[]> {
+  let q = supabase
+    .from('cotizaciones_clientes')
+    .select(
+      'id, cliente_id, cliente_nombre, herramientas, estado, total, creado_en, vendedor:vendedor_id ( nombre_completo, codigo_vendedor )',
+    )
+    .is('ficha_id', null)
+    .order('creado_en', { ascending: false })
+  if (opts.vendedorId) q = q.eq('vendedor_id', opts.vendedorId)
+  const { data, error } = await q
+  if (error) throw error
+  return (data ?? []) as unknown as CotizacionSuelta[]
+}
+
 /** Una cotización entera (con los datos del formulario), para verla o rehacerla. */
 export async function obtenerCotizacion(id: string): Promise<CotizacionCompleta> {
   const { data, error } = await supabase

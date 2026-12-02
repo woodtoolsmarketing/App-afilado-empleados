@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
+import { supabase } from '../nucleo/supabase'
 import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
 
 /**
@@ -65,6 +66,19 @@ export function PaginaCotizacionVentas() {
     queryFn: () => obtenerCotizacion(cotizacionId!),
     enabled: !!cotizacionId,
   })
+
+  // El mail del cliente (si lo eligieron del padrón), para precargar el "Para:"
+  // del Outlook. Si es cliente a mano o sin mail, el vendedor lo escribe.
+  const clienteIdMail = clientePrefill?.clienteId ?? previa?.cliente_id ?? null
+  const { data: emailCliente } = useQuery({
+    queryKey: ['cliente-email', clienteIdMail],
+    queryFn: async () => {
+      const { data } = await supabase.from('clientes').select('email').eq('id', clienteIdMail!).maybeSingle()
+      return ((data as { email?: string } | null)?.email ?? '').trim()
+    },
+    enabled: !!clienteIdMail,
+  })
+  const clienteNombre = clientePrefill?.senores ?? previa?.cliente_nombre ?? ''
 
   function aIframe(obj: unknown) {
     iframeRef.current?.contentWindow?.postMessage(obj, '*')
@@ -149,7 +163,14 @@ export function PaginaCotizacionVentas() {
         </div>
       ) : null}
 
-      {pdf ? <AccionesPdf pdf={pdf} alCerrar={() => setPdf(null)} /> : null}
+      {pdf ? (
+        <AccionesPdf
+          pdf={pdf}
+          para={emailCliente ?? ''}
+          clienteNombre={clienteNombre}
+          alCerrar={() => setPdf(null)}
+        />
+      ) : null}
 
       <section className="tarjeta" style={{ padding: 0, overflow: 'hidden', position: 'relative' }}>
         {!puenteListo ? (
@@ -168,14 +189,20 @@ export function PaginaCotizacionVentas() {
   )
 }
 
-/** Qué hacer con el PDF recién generado: bajarlo o mandarlo. */
+/** Qué hacer con el PDF recién generado: bajarlo, mandarlo por mail (Outlook) o WhatsApp. */
 function AccionesPdf({
   pdf,
+  para,
+  clienteNombre,
   alCerrar,
 }: {
   pdf: { nombre: string; base64: string }
+  para: string
+  clienteNombre: string
   alCerrar: () => void
 }) {
+  const [aviso, setAviso] = useState<string | null>(null)
+
   function descargar() {
     const bin = atob(pdf.base64)
     const bytes = new Uint8Array(bin.length)
@@ -190,29 +217,44 @@ function AccionesPdf({
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   }
 
+  async function mandarPorMail() {
+    const asunto = `Cotización${clienteNombre ? ' — ' + clienteNombre : ''} · WoodTools`
+    const cuerpo = `Hola,\n\nTe adjuntamos la cotización solicitada.\n\nSaludos,\nWoodTools S.R.L.`
+    const api = window.woodtools?.abrirMailOutlook
+    if (!api) {
+      // Fuera de Electron (dev/navegador): abrir el compose del cliente por defecto.
+      window.open(`mailto:${para}?subject=${encodeURIComponent(asunto)}`, '_blank')
+      return
+    }
+    const r = await api(pdf.base64, pdf.nombre, para, asunto, cuerpo)
+    if (r?.ok && r.adjunto) {
+      setAviso('Se abrió Outlook con la cotización adjunta. Revisá el destinatario y tocá Enviar.')
+    } else if (r?.ok) {
+      descargar()
+      setAviso('No encontramos Outlook: abrimos tu programa de mail y te descargamos el PDF para adjuntarlo a mano.')
+    } else {
+      setAviso('No se pudo abrir el mail: ' + (r?.motivo ?? ''))
+    }
+  }
+
   return (
     <div className="aviso atencion" role="status" style={{ marginBottom: 12 }}>
-      <strong>Cotización lista.</strong> Descargá el PDF y mandalo por donde quieras.
+      <strong>Cotización lista.</strong> Mandala por mail (desde ventas@) o descargala.
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-        <button className="primario" onClick={descargar}>
+        <button className="primario" onClick={mandarPorMail}>
+          ✉ Mandar por mail (Outlook)
+        </button>
+        <button className="chico" onClick={descargar}>
           💾 Descargar PDF
         </button>
-        <button
-          className="chico"
-          onClick={() => window.open('https://web.whatsapp.com/', '_blank')}
-        >
+        <button className="chico" onClick={() => window.open('https://web.whatsapp.com/', '_blank')}>
           📲 WhatsApp Web
-        </button>
-        <button className="chico" onClick={() => window.open('mailto:', '_blank')}>
-          ✉ Mail
         </button>
         <button className="chico" onClick={alCerrar}>
           Listo
         </button>
       </div>
-      <small style={{ color: 'var(--tinta-tenue)' }}>
-        En la PC el PDF se adjunta a mano en WhatsApp/mail (se descarga arriba).
-      </small>
+      {aviso ? <small style={{ color: 'var(--tinta-tenue)', display: 'block', marginTop: 6 }}>{aviso}</small> : null}
     </div>
   )
 }

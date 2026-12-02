@@ -28,6 +28,14 @@ interface Window {
       direccion?: string
     }>
     abrirExterno: (url: string) => Promise<boolean>
+    /** Abre Outlook con un mail nuevo listo para enviar (cotización adjunta). */
+    abrirMailOutlook?: (
+      pdfBase64: string,
+      nombre: string,
+      para: string,
+      asunto: string,
+      cuerpo: string,
+    ) => Promise<{ ok: boolean; adjunto?: boolean; ruta?: string; motivo?: string }>
     version: () => Promise<string>
     /** Busca a mano una actualización del panel en la nube (GitHub Releases). */
     buscarActualizacionPanel?: () => Promise<

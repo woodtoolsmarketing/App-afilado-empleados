@@ -13,6 +13,7 @@ import {
   marcarEstadoCotizacion,
   type FichaConRelaciones,
 } from '../servicios/fichasTecnicas'
+import { listarCotizacionesSueltas, type CotizacionSuelta } from '../servicios/cotizaciones'
 
 type Filtro = 'todas' | 'mias'
 
@@ -28,9 +29,17 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
   const [abiertaId, setAbiertaId] = useState<string | null>(null)
 
   const qc = useQueryClient()
+  const navegar = useNavigate()
   const { data: fichas, isLoading } = useQuery({
     queryKey: ['fichas-todas', filtro, vendedorId],
     queryFn: () => listarFichas(filtro === 'mias' ? { vendedorId } : {}),
+  })
+
+  // Las cotizaciones SIN ficha (hechas sueltas desde "Cotización"): van en su
+  // propia sección, así el Reporte técnico muestra TODAS las cotizaciones.
+  const { data: sueltas } = useQuery({
+    queryKey: ['cotizaciones-sueltas', filtro, vendedorId],
+    queryFn: () => listarCotizacionesSueltas(filtro === 'mias' ? { vendedorId } : {}),
   })
 
   const marcar = useMutation({
@@ -54,6 +63,18 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
   }, [fichas, texto])
 
   const abierta = visibles.find((f) => f.id === abiertaId) ?? null
+
+  const sueltasVisibles = useMemo(() => {
+    const t = texto.trim().toLowerCase()
+    if (!t) return sueltas ?? []
+    return (sueltas ?? []).filter((c) =>
+      [c.cliente_nombre, ...(c.herramientas ?? [])].filter(Boolean).some((v) => v.toLowerCase().includes(t)),
+    )
+  }, [sueltas, texto])
+
+  function marcarCot(id: string, estado: 'pendiente' | 'concretada' | 'no_concretada') {
+    marcar.mutate({ id, estado })
+  }
 
   return (
     <>
@@ -153,6 +174,71 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
           </div>
         )}
       </section>
+
+      {sueltasVisibles.length > 0 ? (
+        <section className="tarjeta" style={{ marginTop: 16 }}>
+          <h2>Cotizaciones sin ficha técnica</h2>
+          <p className="vacio" style={{ marginTop: 0 }}>
+            Cotizaciones hechas sueltas (desde "Cotización", sin cargar una ficha).
+          </p>
+          <div className="tabla-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Cliente</th>
+                  <th>Vendedor</th>
+                  <th>Herramientas</th>
+                  <th>Cotización</th>
+                  <th>Total</th>
+                  <th>Fecha</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {sueltasVisibles.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.cliente_nombre || '—'}</td>
+                    <td>
+                      {c.vendedor?.nombre_completo ?? '—'}
+                      {c.vendedor?.codigo_vendedor ? ` (#${c.vendedor.codigo_vendedor})` : ''}
+                    </td>
+                    <td>{(c.herramientas ?? []).join(', ') || '—'}</td>
+                    <td>
+                      <EstadoCotizacion estado={c.estado} />
+                    </td>
+                    <td>{c.total ?? '—'}</td>
+                    <td>{new Date(c.creado_en).toLocaleDateString('es-AR', { dateStyle: 'short' })}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="chico" onClick={() => navegar('/ventas/cotizacion', { state: { verId: c.id } })}>
+                        Ver
+                      </button>{' '}
+                      <button
+                        className="chico"
+                        onClick={() => navegar('/ventas/cotizacion', { state: { rehacerId: c.id } })}
+                      >
+                        Rehacer
+                      </button>{' '}
+                      <button className="chico" disabled={marcar.isPending} onClick={() => marcarCot(c.id, 'concretada')}>
+                        ✓
+                      </button>{' '}
+                      <button className="chico" disabled={marcar.isPending} onClick={() => marcarCot(c.id, 'pendiente')}>
+                        ○
+                      </button>{' '}
+                      <button
+                        className="chico peligro"
+                        disabled={marcar.isPending}
+                        onClick={() => marcarCot(c.id, 'no_concretada')}
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </>
   )
 }

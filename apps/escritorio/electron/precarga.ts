@@ -25,6 +25,18 @@ contextBridge.exposeInMainWorld('woodtools', {
     direccion?: string
   }> => ipcRenderer.invoke('imprimir-documento', html, impresora ?? null, tamano ?? 'A4'),
   abrirExterno: (url: string): Promise<boolean> => ipcRenderer.invoke('abrir-externo', url),
+  // Abre Outlook con un mail nuevo LISTO para enviar: la cotización adjunta y el
+  // destinatario/asunto/cuerpo puestos. Sale desde la cuenta (ventas@) de ese
+  // Outlook; no guarda ninguna contraseña. `adjunto:false` = no había Outlook y
+  // se abrió el compose por defecto sin adjuntar (el PDF queda en `ruta`).
+  abrirMailOutlook: (
+    pdfBase64: string,
+    nombre: string,
+    para: string,
+    asunto: string,
+    cuerpo: string,
+  ): Promise<{ ok: boolean; adjunto?: boolean; ruta?: string; motivo?: string }> =>
+    ipcRenderer.invoke('abrir-mail-outlook', pdfBase64, nombre, para, asunto, cuerpo),
   version: (): Promise<string> => ipcRenderer.invoke('version'),
 
   /**
