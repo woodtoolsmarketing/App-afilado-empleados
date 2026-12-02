@@ -214,9 +214,9 @@ function FilaFicha({
                 </View>
                 <Text style={estilos.datoEtiqueta}>Marcar la cotización como:</Text>
                 <View style={estilos.botonera}>
-                  <BotonEstado etiqueta="✓ Aprobada" alTocar={() => alMarcar('concretada')} deshabilitado={marcando} />
+                  <BotonEstado etiqueta="✕ Rechazada" color="#e01b24" alTocar={() => alMarcar('no_concretada')} deshabilitado={marcando} />
                   <BotonEstado etiqueta="○ Pendiente" alTocar={() => alMarcar('pendiente')} deshabilitado={marcando} />
-                  <BotonEstado etiqueta="✕ Rechazada" alTocar={() => alMarcar('no_concretada')} deshabilitado={marcando} />
+                  <BotonEstado etiqueta="✓ Aprobada" color="#00a152" alTocar={() => alMarcar('concretada')} deshabilitado={marcando} />
                 </View>
               </>
             )}
@@ -231,15 +231,25 @@ function BotonEstado({
   etiqueta,
   alTocar,
   deshabilitado,
+  color,
 }: {
   etiqueta: string
   alTocar: () => void
   deshabilitado?: boolean
+  color?: string
 }) {
   const estilos = usarEstilos()
   return (
-    <Pressable onPress={alTocar} disabled={deshabilitado} style={[estilos.botonEstado, deshabilitado && { opacity: 0.5 }]}>
-      <Text style={estilos.botonEstadoTexto}>{etiqueta}</Text>
+    <Pressable
+      onPress={alTocar}
+      disabled={deshabilitado}
+      style={[
+        estilos.botonEstado,
+        color ? { backgroundColor: color, borderColor: color } : null,
+        deshabilitado && { opacity: 0.5 },
+      ]}
+    >
+      <Text style={[estilos.botonEstadoTexto, color ? { color: '#fff' } : null]}>{etiqueta}</Text>
     </Pressable>
   )
 }
