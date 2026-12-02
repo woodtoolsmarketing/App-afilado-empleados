@@ -24,19 +24,14 @@ import {
   sugerenciasFicha,
 } from '../servicios/fichasTecnicas'
 import { buscarClientes } from '../servicios/notasPedido'
-import {
-  actualizarAntecedente,
-  antecedentesDeCliente,
-  clientesConAntecedentes,
-  type Antecedente,
-  type ClienteAntecedentes,
-} from '../servicios/antecedentes'
+import { actualizarAntecedente, antecedentesDeCliente, type Antecedente } from '../servicios/antecedentes'
 
 /**
  * "Cargar datos técnicos" (panel): la ficha técnica de una herramienta a
  * fabricar/cotizar. Cliente (del padrón o a mano), tipo, medidas según el tipo,
- * código (autocompleta con lo ya cargado), aplicación y máquina (ídem). El plano
- * de AutoCAD se suma en un paso posterior.
+ * código (autocompleta con lo ya cargado), aplicación y máquina. Justo DEBAJO del
+ * cliente aparece un desplegable con sus cotizaciones anteriores (historial): al
+ * elegir una, precarga la ficha. El plano de AutoCAD es sólo el número.
  */
 export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
   const qc = useQueryClient()
@@ -45,7 +40,6 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
   const [editandoId, setEditandoId] = useState<string | null>(null)
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [errores, setErrores] = useState<Partial<Record<string, string>>>({})
-  const [solapa, setSolapa] = useState<'ficha' | 'antecedentes'>('ficha')
 
   function set<K extends keyof FormularioFicha>(clave: K, valor: FormularioFicha[K]) {
     setForm((f) => ({ ...f, [clave]: valor }))
@@ -86,49 +80,21 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
     setErrores({})
   }
 
-  // Precarga la ficha desde una cotización anterior del historial (solapa
-  // Antecedentes). Mapea lo que entra en el molde; el resto queda editable.
-  function usarAntecedente(cli: ClienteAntecedentes, a: Antecedente) {
-    const cliente: ClienteBuscado | null = cli.cliente_id
-      ? {
-          cliente_id: cli.cliente_id,
-          codigo: cli.codigo ?? '',
-          razon_social: cli.razon_social,
-          nombre_fantasia: null,
-          cuit: cli.cuit,
-          contacto_nombre: null,
-          telefono: null,
-          email: null,
-          provisorio: false,
-          vendedor_id: null,
-          direccion_id: null,
-          direccion: null,
-          codigo_postal: null,
-          lat: null,
-          lng: null,
-          localidad: null,
-          provincia: null,
-          zona: null,
-        }
-      : null
+  // Precarga la ficha desde una cotización anterior (el cliente ya está elegido
+  // arriba; sólo completamos lo que entra en el molde, el resto queda editable).
+  function aplicarAntecedente(a: Antecedente) {
     const desc = (a.descripcion ?? '').trim()
     const tipo = inferirTipo(desc)
-    setForm({
-      ...FORMULARIO_FICHA_VACIO,
-      cliente,
-      cliente_nombre: cliente ? '' : a.cliente_nombre || cli.razon_social || '',
-      cliente_codigo: cliente ? '' : a.codigo_cliente ?? cli.codigo ?? '',
+    setForm((f) => ({
+      ...f,
       tipo_herramienta: tipo,
-      tipo_otros: tipo === 'otros' ? desc.slice(0, 60) : '',
+      tipo_otros: tipo === 'otros' ? desc.slice(0, 60) : f.tipo_otros,
       descripcion: desc,
-      codigo_herramienta: a.cod_wt ?? a.cod_producto_cliente ?? '',
-      plano_numero: a.cod_wt ?? '',
-    })
-    setEditandoId(null)
+      codigo_herramienta: a.cod_wt ?? a.cod_producto_cliente ?? f.codigo_herramienta,
+      plano_numero: a.cod_wt ?? f.plano_numero,
+    }))
     setErrores({})
     setMensaje('Precargado desde un antecedente — revisá y completá lo que falte.')
-    setSolapa('ficha')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function alGuardar() {
@@ -200,23 +166,6 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
         </div>
       ) : null}
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        <button
-          className={solapa === 'ficha' ? 'primario' : 'chico'}
-          onClick={() => setSolapa('ficha')}
-        >
-          Cargar ficha
-        </button>
-        <button
-          className={solapa === 'antecedentes' ? 'primario' : 'chico'}
-          onClick={() => setSolapa('antecedentes')}
-        >
-          Antecedentes
-        </button>
-      </div>
-
-      {solapa === 'ficha' ? (
-        <>
       <section className="tarjeta" style={{ marginBottom: 18 }}>
         <SelectorCliente
           form={form}
@@ -224,6 +173,9 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
           alElegir={(c) => setForm((f) => ({ ...f, cliente: c }))}
           alCambiarCampo={set}
         />
+
+        {/* Debajo del cliente: sus cotizaciones anteriores (historial). */}
+        <AntecedentesInline form={form} onAplicar={aplicarAntecedente} />
 
         <div className="campo">
           <label htmlFor="descripcion">Descripción</label>
@@ -409,10 +361,6 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
           </div>
         )}
       </section>
-        </>
-      ) : (
-        <SolapaAntecedentes onUsar={usarAntecedente} />
-      )}
     </>
   )
 }
@@ -637,136 +585,96 @@ function inferirTipo(desc: string): FormularioFicha['tipo_herramienta'] {
 }
 
 /**
- * Solapa "Antecedentes": buscás el cliente (primero los que más historial /
- * reportes técnicos tienen) y después ves/reusás/editás sus cotizaciones viejas.
+ * Debajo del cliente: el desplegable con sus cotizaciones anteriores (historial).
+ * Aparece cuando hay un cliente elegido. Al elegir una del desplegable, precarga
+ * la ficha; además deja editar su precio/fecha/vendido (se guarda en el historial).
  */
-function SolapaAntecedentes({ onUsar }: { onUsar: (cli: ClienteAntecedentes, a: Antecedente) => void }) {
-  const [buscoCliente, setBuscoCliente] = useState('')
-  const [cliente, setCliente] = useState<ClienteAntecedentes | null>(null)
-  const [filtro, setFiltro] = useState('')
+function AntecedentesInline({
+  form,
+  onAplicar,
+}: {
+  form: FormularioFicha
+  onAplicar: (a: Antecedente) => void
+}) {
+  const clienteId = form.cliente?.cliente_id ?? null
+  const clienteNombre = form.cliente?.razon_social ?? (form.cliente_nombre.trim() || null)
+  const hayCliente = !!clienteId || !!clienteNombre
+  const [selId, setSelId] = useState('')
 
-  const { data: clientes } = useQuery({
-    queryKey: ['clientes-antecedentes', buscoCliente],
-    queryFn: () => clientesConAntecedentes(buscoCliente),
-    enabled: !cliente,
+  const { data: lista } = useQuery({
+    queryKey: ['antecedentes-inline', clienteId ?? clienteNombre ?? ''],
+    queryFn: () => antecedentesDeCliente({ clienteId, clienteNombre, texto: '' }),
+    enabled: hayCliente,
     staleTime: 60_000,
   })
-  const { data: lista, refetch } = useQuery({
-    queryKey: ['antecedentes', cliente?.cliente_id ?? cliente?.razon_social ?? '', filtro],
-    queryFn: () =>
-      antecedentesDeCliente({
-        clienteId: cliente?.cliente_id ?? null,
-        clienteNombre: cliente?.razon_social ?? null,
-        texto: filtro,
-      }),
-    enabled: !!cliente,
-  })
 
-  if (!cliente) {
-    return (
-      <section className="tarjeta">
-        <h2>Cotizaciones anteriores</h2>
-        <p style={{ color: 'var(--tinta-tenue)', marginTop: -6 }}>
-          Elegí el cliente (primero los que más historial / reportes técnicos tienen) y después la cotización.
-        </p>
-        <div className="campo">
-          <input
-            value={buscoCliente}
-            onChange={(e) => setBuscoCliente(e.target.value)}
-            placeholder="Buscar cliente por nombre o código"
-            autoComplete="off"
-          />
-        </div>
-        {!clientes || clientes.length === 0 ? (
-          <p className="vacio">Sin clientes con historial para esa búsqueda.</p>
-        ) : (
-          <div className="tabla-scroll" style={{ maxHeight: '60vh' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Cliente</th>
-                  <th>Código</th>
-                  <th>Antecedentes</th>
-                  <th>Reportes</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {clientes.map((c) => (
-                  <tr key={(c.cliente_id ?? 'x') + c.razon_social}>
-                    <td>{c.razon_social}</td>
-                    <td>{c.codigo ?? '—'}</td>
-                    <td>{c.n_antecedentes}</td>
-                    <td>{c.n_fichas}</td>
-                    <td>
-                      <button
-                        className="chico"
-                        onClick={() => {
-                          setCliente(c)
-                          setFiltro('')
-                        }}
-                      >
-                        Ver
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    )
-  }
+  // Al cambiar de cliente, se limpia la selección.
+  useEffect(() => {
+    setSelId('')
+  }, [clienteId, clienteNombre])
+
+  if (!hayCliente) return null
+  const antecedentes = lista ?? []
+  const sel = antecedentes.find((a) => a.id === selId) ?? null
 
   return (
-    <section className="tarjeta">
-      <div
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
-      >
-        <h2 style={{ margin: 0 }}>{cliente.razon_social}</h2>
-        <button className="chico" onClick={() => setCliente(null)}>
-          ← Cambiar cliente
-        </button>
-      </div>
-      <div className="campo" style={{ marginTop: 10 }}>
-        <input
-          value={filtro}
-          onChange={(e) => setFiltro(e.target.value)}
-          placeholder="Filtrar por descripción, código…"
-          autoComplete="off"
-        />
-      </div>
-      {!lista || lista.length === 0 ? (
-        <p className="vacio">Sin antecedentes para ese filtro.</p>
+    <div className="campo">
+      <label htmlFor="antec">Cotizaciones anteriores de este cliente</label>
+      {antecedentes.length === 0 ? (
+        <p style={{ color: 'var(--tinta-tenue)', fontSize: 13, margin: '2px 0 0' }}>
+          No tiene cotizaciones anteriores cargadas.
+        </p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '62vh', overflow: 'auto' }}>
-          {lista.map((a) => (
-            <AntecedenteFila key={a.id} a={a} onUsar={() => onUsar(cliente, a)} onGuardado={() => void refetch()} />
-          ))}
-        </div>
+        <>
+          <select
+            id="antec"
+            value={selId}
+            onChange={(e) => {
+              setSelId(e.target.value)
+              const a = antecedentes.find((x) => x.id === e.target.value)
+              if (a) onAplicar(a)
+            }}
+          >
+            <option value="">— Traer de una cotización anterior ({antecedentes.length}) —</option>
+            {antecedentes.map((a) => (
+              <option key={a.id} value={a.id}>
+                {etiquetaAntecedente(a)}
+              </option>
+            ))}
+          </select>
+          {sel ? <AntecedenteDatosEditables a={sel} /> : null}
+        </>
       )}
-    </section>
+    </div>
   )
 }
 
-/** Una cotización anterior: verla, reusarla en la ficha, o editar precio/fecha/vendido. */
-function AntecedenteFila({
-  a,
-  onUsar,
-  onGuardado,
-}: {
-  a: Antecedente
-  onUsar: () => void
-  onGuardado: () => void
-}) {
-  const [editando, setEditando] = useState(false)
+/** Etiqueta compacta de un antecedente para el desplegable. */
+function etiquetaAntecedente(a: Antecedente): string {
+  const desc = (a.descripcion || '(sin descripción)').replace(/\s+/g, ' ').trim()
+  const corta = desc.length > 70 ? desc.slice(0, 70) + '…' : desc
+  const precio = a.precio_texto ? ` · ${a.precio_texto}` : ''
+  const fecha = a.fecha ? ` · ${a.fecha}` : a.fecha_texto ? ` · ${a.fecha_texto}` : ''
+  const v = a.vendido_norm === true ? ' ✓' : a.vendido_norm === false ? ' ✗' : ''
+  return `${corta}${precio}${fecha}${v}`
+}
+
+/** Precio / fecha / vendido de la cotización anterior, editables (se guardan en el historial). */
+function AntecedenteDatosEditables({ a }: { a: Antecedente }) {
   const [precio, setPrecio] = useState(a.precio_texto ?? '')
   const [fecha, setFecha] = useState(a.fecha ?? '')
   const [vendido, setVendido] = useState<'si' | 'no' | ''>(
     a.vendido_norm === true ? 'si' : a.vendido_norm === false ? 'no' : '',
   )
   const [guardando, setGuardando] = useState(false)
+  const [estado, setEstado] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPrecio(a.precio_texto ?? '')
+    setFecha(a.fecha ?? '')
+    setVendido(a.vendido_norm === true ? 'si' : a.vendido_norm === false ? 'no' : '')
+    setEstado(null)
+  }, [a.id, a.precio_texto, a.fecha, a.vendido_norm])
 
   async function guardar() {
     setGuardando(true)
@@ -777,77 +685,46 @@ function AntecedenteFila({
         vendido: vendido === '' ? null : vendido,
         vendido_norm: vendido === 'si' ? true : vendido === 'no' ? false : null,
       })
-      setEditando(false)
-      onGuardado()
+      setEstado('Guardado en el historial.')
+    } catch (e) {
+      setEstado('No se pudo guardar: ' + (e as Error).message)
     } finally {
       setGuardando(false)
     }
   }
 
-  const badge =
-    a.vendido_norm === true
-      ? { t: 'Vendido', c: 'var(--verde-oscuro, #1a7f37)' }
-      : a.vendido_norm === false
-        ? { t: 'No vendido', c: 'var(--rojo-accion, #c00)' }
-        : null
-
   return (
-    <div style={{ border: '1px solid var(--borde, #ddd)', borderRadius: 8, padding: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <strong style={{ flex: 1, minWidth: 200 }}>{a.descripcion || '(sin descripción)'}</strong>
-        {badge ? <span style={{ color: badge.c, fontWeight: 600, whiteSpace: 'nowrap' }}>{badge.t}</span> : null}
-      </div>
-      <div
-        style={{ color: 'var(--tinta-tenue)', fontSize: 13, marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}
-      >
-        {a.precio_texto ? <span>💲 {a.precio_texto}</span> : null}
-        {a.fecha ? (
-          <span>📅 {new Date(a.fecha + 'T00:00:00').toLocaleDateString('es-AR', { dateStyle: 'short' })}</span>
-        ) : a.fecha_texto ? (
-          <span>📅 {a.fecha_texto}</span>
-        ) : null}
-        {a.cod_wt ? <span>🔧 {a.cod_wt}</span> : null}
-        {a.cod_producto_cliente ? <span># {a.cod_producto_cliente}</span> : null}
-      </div>
+    <div style={{ border: '1px solid var(--borde, #ddd)', borderRadius: 8, padding: 10, marginTop: 8 }}>
+      <small style={{ color: 'var(--tinta-tenue)' }}>
+        De la cotización anterior — editable, se guarda en el historial:
+      </small>
       {a.observaciones ? (
-        <p style={{ fontSize: 13, margin: '6px 0 0', color: 'var(--tinta-tenue)' }}>{a.observaciones}</p>
+        <p style={{ fontSize: 13, margin: '4px 0 0', color: 'var(--tinta-tenue)' }}>{a.observaciones}</p>
       ) : null}
-
-      {editando ? (
-        <div className="fila" style={{ marginTop: 8, alignItems: 'end' }}>
-          <div className="campo">
-            <label>Precio</label>
-            <input value={precio} onChange={(e) => setPrecio(e.target.value)} />
-          </div>
-          <div className="campo">
-            <label>Fecha</label>
-            <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
-          </div>
-          <div className="campo">
-            <label>¿Vendido?</label>
-            <select value={vendido} onChange={(e) => setVendido(e.target.value as 'si' | 'no' | '')}>
-              <option value="">—</option>
-              <option value="si">Sí</option>
-              <option value="no">No</option>
-            </select>
-          </div>
-          <button className="primario" disabled={guardando} onClick={guardar}>
-            Guardar
-          </button>
-          <button className="chico" disabled={guardando} onClick={() => setEditando(false)}>
-            Cancelar
-          </button>
+      <div className="fila" style={{ alignItems: 'end', marginTop: 6 }}>
+        <div className="campo">
+          <label>Precio</label>
+          <input value={precio} onChange={(e) => setPrecio(e.target.value)} />
         </div>
-      ) : (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <button className="primario" onClick={onUsar}>
-            Usar en la ficha
-          </button>
-          <button className="chico" onClick={() => setEditando(true)}>
-            Editar precio/fecha/vendido
-          </button>
+        <div className="campo">
+          <label>Fecha</label>
+          <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
         </div>
-      )}
+        <div className="campo">
+          <label>¿Vendido?</label>
+          <select value={vendido} onChange={(e) => setVendido(e.target.value as 'si' | 'no' | '')}>
+            <option value="">—</option>
+            <option value="si">Sí</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+        <button className="chico" disabled={guardando} onClick={guardar}>
+          Guardar en historial
+        </button>
+      </div>
+      {estado ? (
+        <small style={{ color: 'var(--tinta-tenue)', display: 'block', marginTop: 4 }}>{estado}</small>
+      ) : null}
     </div>
   )
 }
