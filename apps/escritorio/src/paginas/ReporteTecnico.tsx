@@ -17,6 +17,11 @@ import { listarCotizacionesSueltas, type CotizacionSuelta } from '../servicios/c
 
 type Filtro = 'todas' | 'mias'
 
+// Botones de estado: la CRUZ (rechazar) a la IZQUIERDA en rojo, el TIC (aprobar)
+// a la DERECHA en verde, y pendiente en el medio. Mismo orden que la barra.
+const BTN_RECHAZAR = { background: 'var(--rojo-accion)', borderColor: 'var(--rojo-accion)', color: '#fff' }
+const BTN_APROBAR = { background: 'var(--verde-oscuro)', borderColor: 'var(--verde-oscuro)', color: '#fff' }
+
 /**
  * "Reporte técnico" (panel): todas las fichas técnicas cargadas por los
  * vendedores internos —las propias y las del compañero—, con un buscador y el
@@ -218,18 +223,24 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                       >
                         Rehacer
                       </button>{' '}
-                      <button className="chico" disabled={marcar.isPending} onClick={() => marcarCot(c.id, 'concretada')}>
-                        ✓
+                      <button
+                        className="chico"
+                        style={BTN_RECHAZAR}
+                        disabled={marcar.isPending}
+                        onClick={() => marcarCot(c.id, 'no_concretada')}
+                      >
+                        ✕
                       </button>{' '}
                       <button className="chico" disabled={marcar.isPending} onClick={() => marcarCot(c.id, 'pendiente')}>
                         ○
                       </button>{' '}
                       <button
-                        className="chico peligro"
+                        className="chico"
+                        style={BTN_APROBAR}
                         disabled={marcar.isPending}
-                        onClick={() => marcarCot(c.id, 'no_concretada')}
+                        onClick={() => marcarCot(c.id, 'concretada')}
                       >
-                        ✕
+                        ✓
                       </button>
                     </td>
                   </tr>
@@ -335,14 +346,14 @@ function DetalleFicha({
               </button>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="chico" disabled={marcando} onClick={() => alMarcar('concretada')}>
-                ✓ Aprobada
+              <button className="chico" style={BTN_RECHAZAR} disabled={marcando} onClick={() => alMarcar('no_concretada')}>
+                ✕ Rechazada
               </button>
               <button className="chico" disabled={marcando} onClick={() => alMarcar('pendiente')}>
                 ○ Pendiente
               </button>
-              <button className="chico peligro" disabled={marcando} onClick={() => alMarcar('no_concretada')}>
-                ✕ Rechazada
+              <button className="chico" style={BTN_APROBAR} disabled={marcando} onClick={() => alMarcar('concretada')}>
+                ✓ Aprobada
               </button>
             </div>
           </>
