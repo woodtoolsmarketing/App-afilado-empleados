@@ -2,9 +2,12 @@ import {
   CAMPOS_MEDIDA,
   CAMPOS_MEDIDA_POR_TIPO,
   FORMULARIO_FICHA_VACIO,
+  MEDIDAS_FORM_VACIO,
   TIPOS_HERRAMIENTA_VENTA,
   etiquetaTipoHerramienta,
   formularioDesdeFicha,
+  inferirTipo,
+  medidasDeDescripcion,
   payloadFichaDesdeFormulario,
   resumenMedidas,
   validarFicha,
@@ -85,11 +88,14 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
   function aplicarAntecedente(a: Antecedente) {
     const desc = (a.descripcion ?? '').trim()
     const tipo = inferirTipo(desc)
+    const medidas = { ...MEDIDAS_FORM_VACIO, ...medidasDeDescripcion(desc, tipo) }
     setForm((f) => ({
       ...f,
       tipo_herramienta: tipo,
       tipo_otros: tipo === 'otros' ? desc.slice(0, 60) : f.tipo_otros,
       descripcion: desc,
+      medidas,
+      medidas_otras: '',
       codigo_herramienta: a.cod_wt ?? a.cod_producto_cliente ?? f.codigo_herramienta,
       plano_numero: a.cod_wt ?? f.plano_numero,
     }))
@@ -571,17 +577,6 @@ function CampoConSugerencias({
       </datalist>
     </div>
   )
-}
-
-/** Adivina el tipo de herramienta por el texto de la descripción (para precargar). */
-function inferirTipo(desc: string): FormularioFicha['tipo_herramienta'] {
-  const d = desc.toLowerCase()
-  if (/sierra|circular/.test(d)) return 'sierra'
-  if (/mecha|broca/.test(d)) return 'mecha'
-  if (/cuchilla/.test(d)) return 'cuchilla'
-  if (/fresa/.test(d)) return 'fresa'
-  if (/cabezal/.test(d)) return 'cabezal'
-  return 'otros'
 }
 
 /**

@@ -11,7 +11,15 @@
 import type { ClienteBuscado, ResultadoValidacion } from './tipos'
 
 /** Los tipos de herramienta del desplegable. "Otros" va primero (pedido del dueño). */
-export type TipoHerramientaVenta = 'otros' | 'sierra' | 'mecha' | 'cuchilla' | 'cabezal' | 'fresa'
+export type TipoHerramientaVenta =
+  | 'otros'
+  | 'sierra'
+  | 'mecha'
+  | 'cuchilla'
+  | 'cabezal'
+  | 'fresa'
+  | 'incisor'
+  | 'inserto'
 
 export const TIPOS_HERRAMIENTA_VENTA: { valor: TipoHerramientaVenta; etiqueta: string }[] = [
   { valor: 'otros', etiqueta: 'Otros' },
@@ -20,6 +28,8 @@ export const TIPOS_HERRAMIENTA_VENTA: { valor: TipoHerramientaVenta; etiqueta: s
   { valor: 'cuchilla', etiqueta: 'Cuchilla' },
   { valor: 'cabezal', etiqueta: 'Cabezal' },
   { valor: 'fresa', etiqueta: 'Fresa' },
+  { valor: 'incisor', etiqueta: 'Incisor' },
+  { valor: 'inserto', etiqueta: 'Inserto / Placa' },
 ]
 
 /**
@@ -72,6 +82,8 @@ export const CAMPOS_MEDIDA_POR_TIPO: Record<TipoHerramientaVenta, CampoMedida[]>
   cabezal: ['diametro_exterior', 'ancho', 'diametro_interior', 'dientes'],
   cuchilla: ['largo', 'ancho', 'espesor'],
   mecha: ['diametro_exterior', 'largo'],
+  incisor: ['diametro_exterior', 'ancho', 'espesor', 'diametro_interior', 'dientes'],
+  inserto: ['largo', 'ancho', 'espesor'],
   otros: [],
 }
 
@@ -281,4 +293,137 @@ export function validarFicha(form: FormularioFicha): ResultadoValidacion<CampoFi
     errores.tipo_otros = 'Escribí qué tipo de herramienta es'
   }
   return { valido: Object.keys(errores).length === 0, errores }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Autocompletado desde la descripción de una cotización anterior (historial).
+// Reglas sacadas de la revisión del historial real (2/12/2026).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Minúsculas, sin tildes, espacios colapsados (para comparar palabras). */
+function normalizarTexto(s: string): string {
+  return (s ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Un número "3,2"/"3.2" → "3.2" (string para el formulario); "" si no hay. */
+function numDe(m: RegExpMatchArray | null, i = 1): string {
+  if (!m || m[i] == null) return ''
+  return String(m[i]).replace(',', '.')
+}
+
+/**
+ * Adivina el tipo de herramienta a partir del texto de la descripción.
+ *
+ * La PALABRA explícita manda (una fresa que menciona "placa" sigue siendo fresa);
+ * el Ø / D= / Z= / # es la seña de sierra circular cuando no hay palabra. Ojo:
+ * Ø/∅ también aparecen en fresa, cabezal y mecha, por eso van DESPUÉS de las
+ * palabras. Reglas del dueño: "chipera" = cuchilla, una medida NxNxN sin Ø ni Z =
+ * cuchilla, "8x70 pasante" = mecha.
+ */
+export function inferirTipo(desc: string): TipoHerramientaVenta {
+  const raw = desc ?? ''
+  const d = normalizarTexto(raw)
+  if (/\binserto\b|placa de widia/.test(d)) return 'inserto'
+  if (/\bfresa/.test(d)) return 'fresa'
+  if (/cabezal/.test(d)) return 'cabezal'
+  if (/\bmecha|\bbroca\b|avellanador/.test(d)) return 'mecha'
+  if (/incisor/.test(d)) return 'incisor'
+  if (/cuchilla|\bcuch\b|chipera|dorso ranurad/.test(d)) return 'cuchilla'
+  if (/sierra|circular|seccionadora|refiladora|despuntadora|escuadradora|canteadora|partidora|diamante|\bsc\b/.test(d))
+    return 'sierra'
+  // Plantilla / calibre no son herramienta de corte → Otros (antes del NxNxN).
+  if (/\bplantilla\b|\bcalibre\b/.test(d)) return 'otros'
+  // Señas de sierra circular sin palabra: Ø/∅, D=/D:, Z=/Z:, #ancho.
+  if (
+    /[Ø∅]/.test(raw) ||
+    /(^|[^a-z])d\s*[=:]\s*\d/i.test(raw) ||
+    /(^|[^a-z])z\s*[=:]?\s*\d/i.test(raw) ||
+    /#\s*\d/.test(raw)
+  )
+    return 'sierra'
+  // Mecha escrita como "8x70 pasante / no pasante".
+  if (/pasante/.test(d) && /\d+\s*x\s*\d+/.test(d)) return 'mecha'
+  // Tres medidas NxNxN (sin Ø ni Z) = cuchilla (regla del dueño).
+  if (/\d{2,4}\s*x\s*\d{1,3}\s*x\s*\d{1,2}([.,]\d+)?/.test(d)) return 'cuchilla'
+  return 'otros'
+}
+
+/**
+ * Intenta separar las medidas de la descripción EN SUS CASILLAS, pero SÓLO cuando
+ * están claras: etiquetadas (`D=`/`d=`/`Z=`/`#`), escritas con todas las letras,
+ * o una medida `NxNxN` limpia para cuchilla/inserto. Si no está claro, devuelve
+ * lo que haya podido (o {}) y el resto queda para cargar a mano. Nunca inventa.
+ */
+export function medidasDeDescripcion(
+  desc: string,
+  tipo: TipoHerramientaVenta,
+): Partial<Record<CampoMedida, string>> {
+  const raw = desc ?? ''
+  const d = normalizarTexto(raw)
+  const out: Partial<Record<CampoMedida, string>> = {}
+
+  // Cuchilla / inserto: Largo x Ancho x Espesor (ej. "650x55x6", "80 x 40 x 4").
+  if (tipo === 'cuchilla' || tipo === 'inserto') {
+    const m = d.match(/(\d{2,4})\s*x\s*(\d{1,3})\s*x\s*(\d{1,2}(?:[.,]\d+)?)/)
+    if (m) {
+      out.largo = numDe(m, 1)
+      out.ancho = numDe(m, 2)
+      out.espesor = numDe(m, 3)
+    }
+    return out
+  }
+
+  // Mecha: Ø + largo. "∅6 ... largo útil 27" o "8x70" (con pasante/cabo/largo).
+  if (tipo === 'mecha') {
+    const dext = raw.match(/[Ø∅]\s*(\d{1,3}(?:[.,]\d+)?)/)
+    if (dext) out.diametro_exterior = numDe(dext, 1)
+    const largo = d.match(/largo\s*(?:util|total)?\s*:?\s*(\d{1,3})/)
+    if (largo) out.largo = numDe(largo, 1)
+    if (!out.diametro_exterior) {
+      // Sobre el texto normalizado (minúsculas): atrapa "8x70" y "8X70".
+      const dl = d.match(/(?:^|[^\d])(\d{1,2})\s*x\s*(\d{2,3})(?!\s*x)/)
+      if (dl && /pasante|cabo|largo/.test(d)) {
+        out.diametro_exterior = dl[1]
+        out.largo = dl[2]
+      }
+    }
+    return out
+  }
+
+  // Sierra / cabezal / fresa / incisor: medidas etiquetadas (circulares). Cortamos
+  // antes de "agujero" para NO confundir los Ø de la medida con la separación de
+  // los agujeros de fijación (ej. "...a D:110mm"), que si no se cuela como Ø ext.
+  const rawMain = raw.split(/agujero/i)[0]
+  const dMain = normalizarTexto(rawMain)
+  // Ø exterior: "D=350" / "D:350" / "Ø350" / "diametro exterior 350".
+  const dext =
+    rawMain.match(/(?:^|[^a-z])D\s*[=:]\s*(\d{2,4}(?:[.,]\d+)?)/) ||
+    rawMain.match(/[Ø∅]\s*(\d{2,4}(?:[.,]\d+)?)/) ||
+    dMain.match(/diametro\s*(?:exterior|ext)\s*:?\s*(\d{2,4}(?:[.,]\d+)?)/)
+  if (dext) out.diametro_exterior = numDe(dext, 1)
+  // Ø interior: "d=90" / "d:90" / "diametro interior 90".
+  const dint =
+    rawMain.match(/(?:^|[^a-zA-Z])d\s*[=:]\s*(\d{2,3}(?:[.,]\d+)?)/) ||
+    dMain.match(/diametro\s*(?:interior|int)\s*:?\s*(\d{2,3}(?:[.,]\d+)?)/)
+  if (dint) out.diametro_interior = numDe(dint, 1)
+  // Dientes: "Z=72" / "Z72" / "Z:60" / "z 80".
+  const z = rawMain.match(/(?:^|[^a-z])z\s*[=:]?\s*(\d{1,3})/i)
+  if (z) out.dientes = numDe(z, 1)
+  // Ancho de corte: "#4,5/3" (ancho 4.5, espesor 3) o "ancho de corte 5.1".
+  const hash = rawMain.match(/#\s*(\d{1,2}(?:[.,]\d+)?)(?:\s*\/\s*(\d{1,2}(?:[.,]\d+)?))?/)
+  if (hash) {
+    out.ancho = numDe(hash, 1)
+    if (hash[2] != null) out.espesor = numDe(hash, 2)
+  } else {
+    const anc = dMain.match(/ancho\s*de\s*corte\s*:?\s*(\d{1,2}(?:[.,]\d+)?)/)
+    if (anc) out.ancho = numDe(anc, 1)
+    const esp = dMain.match(/espesor\s*:?\s*(\d{1,2}(?:[.,]\d+)?)/)
+    if (esp) out.espesor = numDe(esp, 1)
+  }
+  return out
 }
