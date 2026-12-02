@@ -100,3 +100,9 @@ export async function obtenerCotizacion(id: string): Promise<CotizacionCompleta>
   if (error) throw error
   return data as unknown as CotizacionCompleta
 }
+
+/** Borra una cotización. El admin puede cualquiera; la ficha se desengancha sola (FK SET NULL). */
+export async function eliminarCotizacion(id: string): Promise<void> {
+  const { error } = await supabase.from('cotizaciones_clientes').delete().eq('id', id)
+  if (error) throw error
+}

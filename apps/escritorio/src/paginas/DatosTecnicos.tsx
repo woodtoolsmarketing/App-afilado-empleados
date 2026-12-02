@@ -128,6 +128,8 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
       const herr = etiquetaTipoHerramienta(payload.tipo_herramienta, payload.tipo_otros)
       const resumen = resumenMedidas(payload.medidas)
       const descr = payload.descripcion?.trim()
+      const base = descr || (resumen ? `${herr} ${resumen}` : herr)
+      const cod = payload.codigo_herramienta?.trim()
       navegar('/ventas/cotizacion', {
         state: {
           fichaId,
@@ -135,8 +137,11 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
             clienteId: form.cliente?.cliente_id ?? null,
             senores: payload.cliente_nombre,
             cuit: payload.cliente_cuit ?? undefined,
+            domicilio: form.cliente?.direccion ?? undefined,
+            localidad: form.cliente?.localidad ?? undefined,
           },
-          herramientaPrefill: descr || (resumen ? `${herr} ${resumen}` : herr),
+          // El código de herramienta va adelante de la descripción del ítem.
+          herramientaPrefill: cod ? `${cod} · ${base}` : base,
         },
       })
     },
@@ -297,15 +302,11 @@ export function PaginaDatosTecnicos({ vendedorId }: { vendedorId: string }) {
         </div>
 
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <button
-            className="primario"
-            onClick={alGuardarYCotizar}
-            disabled={guardar.isPending || cotizar.isPending}
-          >
-            🧮 Guardar y cotizar
+          <button className="primario" onClick={alGuardar} disabled={guardar.isPending || cotizar.isPending}>
+            {editandoId ? 'Guardar cambios' : 'Guardar ficha'}
           </button>
-          <button className="chico" onClick={alGuardar} disabled={guardar.isPending || cotizar.isPending}>
-            {editandoId ? 'Guardar cambios' : 'Sólo guardar ficha'}
+          <button className="chico" onClick={alGuardarYCotizar} disabled={guardar.isPending || cotizar.isPending}>
+            🧮 Guardar y cotizar
           </button>
           <button className="chico" onClick={limpiar} disabled={guardar.isPending || cotizar.isPending}>
             Limpiar

@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
 import { supabase } from '../nucleo/supabase'
 import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
+import { obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
 
 /**
  * "Cotización" en el panel (módulo de ventas).
@@ -60,11 +61,20 @@ export function PaginaCotizacionVentas() {
   const [pdf, setPdf] = useState<{ nombre: string; base64: string } | null>(null)
   const inyectado = useRef(false)
   const procesandoPdf = useRef(false)
+  const cambioEnviado = useRef(false)
 
   const { data: previa } = useQuery({
     queryKey: ['cotizacion-panel', cotizacionId],
     queryFn: () => obtenerCotizacion(cotizacionId!),
     enabled: !!cotizacionId,
+  })
+
+  // El dólar oficial de hoy (el MISMO que usa la app en las notas), para precargar
+  // el tipo de cambio del cotizador en una cotización nueva.
+  const { data: dolar } = useQuery({
+    queryKey: ['cotizacion-hoy'],
+    queryFn: () => obtenerDolarHoy(),
+    staleTime: 5 * 60_000,
   })
 
   // El mail del cliente (si lo eligieron del padrón), para precargar el "Para:"
@@ -98,6 +108,14 @@ export function PaginaCotizacionVentas() {
       if (modo === 'ver') setTimeout(() => aIframe({ tipo: 'terminar' }), 250)
     }
   }, [puenteListo, previa, cotizacionId, clientePrefill, herramientaPrefill, modo])
+
+  // El tipo de cambio del dólar de hoy, al cotizador. El puente sólo lo pone si el
+  // campo está vacío (cotización nueva); no pisa el de una guardada.
+  useEffect(() => {
+    if (!puenteListo || cambioEnviado.current || !dolar?.venta) return
+    cambioEnviado.current = true
+    aIframe({ tipo: 'tipoCambio', valor: dolar.venta })
+  }, [puenteListo, dolar])
 
   // Escuchar al iframe (sólo los mensajes que vienen de ÉL).
   useEffect(() => {
@@ -152,9 +170,14 @@ export function PaginaCotizacionVentas() {
           <h1>{modo === 'rehacer' ? 'Rehacer cotización' : modo === 'ver' ? 'Cotización' : 'Nueva cotización'}</h1>
           <p>El cotizador, con el formato de siempre. El PDF se guarda en el historial al terminar.</p>
         </div>
-        <button className="chico" onClick={() => navegar(-1)}>
-          Volver
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="chico" onClick={() => navegar('/ventas/datos-tecnicos')}>
+            🧰 Ficha técnica
+          </button>
+          <button className="chico" onClick={() => navegar(-1)}>
+            Volver
+          </button>
+        </div>
       </header>
 
       {mensaje ? (

@@ -9,24 +9,22 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import {
+  eliminarFicha,
   listarFichas,
   marcarEstadoCotizacion,
   type FichaConRelaciones,
 } from '../servicios/fichasTecnicas'
-import { listarCotizacionesSueltas, type CotizacionSuelta } from '../servicios/cotizaciones'
+import { eliminarCotizacion, listarCotizacionesSueltas, type CotizacionSuelta } from '../servicios/cotizaciones'
 
 type Filtro = 'todas' | 'mias'
-
-// Botones de estado: la CRUZ (rechazar) a la IZQUIERDA en rojo, el TIC (aprobar)
-// a la DERECHA en verde, y pendiente en el medio. Mismo orden que la barra.
-const BTN_RECHAZAR = { background: 'var(--rojo-accion)', borderColor: 'var(--rojo-accion)', color: '#fff' }
-const BTN_APROBAR = { background: 'var(--verde-oscuro)', borderColor: 'var(--verde-oscuro)', color: '#fff' }
+type Estado = 'pendiente' | 'concretada' | 'no_concretada'
 
 /**
  * "Reporte técnico" (panel): todas las fichas técnicas cargadas por los
  * vendedores internos —las propias y las del compañero—, con un buscador y el
- * filtro mías/todas. Al tocar una, se ve la ficha completa y el estado de su
- * cotización (la barra de 3 estados: rechazada / pendiente / aprobada).
+ * filtro mías/todas. Al tocar una, se ve la ficha completa. El estado de la
+ * cotización se ve y se cambia con los 3 botones (✕ rojo / ○ azul / ✓ verde):
+ * el que está activo queda pintado. Se pueden borrar fichas y cotizaciones.
  */
 export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
   const [filtro, setFiltro] = useState<Filtro>('todas')
@@ -47,14 +45,29 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
     queryFn: () => listarCotizacionesSueltas(filtro === 'mias' ? { vendedorId } : {}),
   })
 
+  function invalidarTodo() {
+    void qc.invalidateQueries({ queryKey: ['fichas-todas'] })
+    void qc.invalidateQueries({ queryKey: ['fichas-mias'] })
+    void qc.invalidateQueries({ queryKey: ['cotizaciones-sueltas'] })
+    void qc.invalidateQueries({ queryKey: ['contadores-ventas'] })
+  }
+
   const marcar = useMutation({
-    mutationFn: ({ id, estado }: { id: string; estado: 'pendiente' | 'concretada' | 'no_concretada' }) =>
-      marcarEstadoCotizacion(id, estado),
+    mutationFn: ({ id, estado }: { id: string; estado: Estado }) => marcarEstadoCotizacion(id, estado),
+    onSuccess: invalidarTodo,
+  })
+
+  const borrarFicha = useMutation({
+    mutationFn: (id: string) => eliminarFicha(id),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['fichas-todas'] })
-      void qc.invalidateQueries({ queryKey: ['fichas-mias'] })
-      void qc.invalidateQueries({ queryKey: ['contadores-ventas'] })
+      invalidarTodo()
+      setAbiertaId(null)
     },
+  })
+
+  const borrarCot = useMutation({
+    mutationFn: (id: string) => eliminarCotizacion(id),
+    onSuccess: invalidarTodo,
   })
 
   const visibles = useMemo(() => {
@@ -76,10 +89,6 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
       [c.cliente_nombre, ...(c.herramientas ?? [])].filter(Boolean).some((v) => v.toLowerCase().includes(t)),
     )
   }, [sueltas, texto])
-
-  function marcarCot(id: string, estado: 'pendiente' | 'concretada' | 'no_concretada') {
-    marcar.mutate({ id, estado })
-  }
 
   return (
     <>
@@ -129,7 +138,11 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
           alMarcar={(estado) => {
             if (abierta.cotizacion_id) marcar.mutate({ id: abierta.cotizacion_id, estado })
           }}
+          alBorrar={() => {
+            if (confirm(`¿Eliminar la ficha técnica de ${abierta.cliente_nombre}?`)) borrarFicha.mutate(abierta.id)
+          }}
           marcando={marcar.isPending}
+          borrando={borrarFicha.isPending}
         />
       ) : null}
 
@@ -148,8 +161,9 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                   <th>Herramienta</th>
                   <th>Medidas</th>
                   <th>Código</th>
-                  <th>Cotización</th>
+                  <th>Estado</th>
                   <th>Cargada</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -168,10 +182,30 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                     <td>{etiquetaTipoHerramienta(f.tipo_herramienta, f.tipo_otros)}</td>
                     <td>{resumenMedidas(f.medidas) || '—'}</td>
                     <td>{f.codigo_herramienta ?? '—'}</td>
-                    <td>
-                      <EstadoCotizacion estado={f.cotizacion?.estado ?? null} />
+                    <td onClick={(e) => e.stopPropagation()}>
+                      {f.cotizacion_id && f.cotizacion?.estado ? (
+                        <ToggleEstado
+                          estado={f.cotizacion.estado}
+                          onCambiar={(est) => marcar.mutate({ id: f.cotizacion_id!, estado: est })}
+                          disabled={marcar.isPending}
+                        />
+                      ) : (
+                        <span className="pastilla gris">Sin cotizar</span>
+                      )}
                     </td>
                     <td>{new Date(f.creado_en).toLocaleDateString('es-AR', { dateStyle: 'short' })}</td>
+                    <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
+                      <button
+                        className="chico peligro"
+                        title="Eliminar ficha"
+                        disabled={borrarFicha.isPending}
+                        onClick={() => {
+                          if (confirm(`¿Eliminar la ficha técnica de ${f.cliente_nombre}?`)) borrarFicha.mutate(f.id)
+                        }}
+                      >
+                        🗑
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -193,7 +227,7 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                   <th>Cliente</th>
                   <th>Vendedor</th>
                   <th>Herramientas</th>
-                  <th>Cotización</th>
+                  <th>Estado</th>
                   <th>Total</th>
                   <th>Fecha</th>
                   <th></th>
@@ -209,38 +243,30 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                     </td>
                     <td>{(c.herramientas ?? []).join(', ') || '—'}</td>
                     <td>
-                      <EstadoCotizacion estado={c.estado} />
+                      <ToggleEstado
+                        estado={c.estado}
+                        onCambiar={(est) => marcar.mutate({ id: c.id, estado: est })}
+                        disabled={marcar.isPending}
+                      />
                     </td>
                     <td>{c.total ?? '—'}</td>
                     <td>{new Date(c.creado_en).toLocaleDateString('es-AR', { dateStyle: 'short' })}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <button className="chico" onClick={() => navegar('/ventas/cotizacion', { state: { verId: c.id } })}>
+                      <button className="chico" onClick={() => navegarVer(c.id)}>
                         Ver
                       </button>{' '}
-                      <button
-                        className="chico"
-                        onClick={() => navegar('/ventas/cotizacion', { state: { rehacerId: c.id } })}
-                      >
+                      <button className="chico" onClick={() => navegarRehacer(c.id)}>
                         Rehacer
                       </button>{' '}
                       <button
-                        className="chico"
-                        style={BTN_RECHAZAR}
-                        disabled={marcar.isPending}
-                        onClick={() => marcarCot(c.id, 'no_concretada')}
+                        className="chico peligro"
+                        title="Eliminar cotización"
+                        disabled={borrarCot.isPending}
+                        onClick={() => {
+                          if (confirm('¿Eliminar esta cotización?')) borrarCot.mutate(c.id)
+                        }}
                       >
-                        ✕
-                      </button>{' '}
-                      <button className="chico" disabled={marcar.isPending} onClick={() => marcarCot(c.id, 'pendiente')}>
-                        ○
-                      </button>{' '}
-                      <button
-                        className="chico"
-                        style={BTN_APROBAR}
-                        disabled={marcar.isPending}
-                        onClick={() => marcarCot(c.id, 'concretada')}
-                      >
-                        ✓
+                        🗑
                       </button>
                     </td>
                   </tr>
@@ -252,19 +278,82 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
       ) : null}
     </>
   )
+
+  function navegarVer(id: string) {
+    navegar('/ventas/cotizacion', { state: { verId: id } })
+  }
+  function navegarRehacer(id: string) {
+    navegar('/ventas/cotizacion', { state: { rehacerId: id } })
+  }
 }
 
-/** El detalle completo de una ficha, con su barra de estado de cotización. */
+/**
+ * Los 3 botones de estado que ADEMÁS muestran el estado actual: el botón activo
+ * queda pintado (✕ rojo = rechazada · ○ azul = pendiente · ✓ verde = aprobada),
+ * los otros apagados. Una cotización nace 'pendiente' → por default el del medio.
+ */
+const PASOS_ESTADO: { clave: Estado; icono: string; titulo: string; color: string }[] = [
+  { clave: 'no_concretada', icono: '✕', titulo: 'Rechazada', color: 'var(--rojo-accion)' },
+  { clave: 'pendiente', icono: '○', titulo: 'Pendiente', color: 'var(--azul)' },
+  { clave: 'concretada', icono: '✓', titulo: 'Aprobada', color: 'var(--verde-oscuro)' },
+]
+
+function ToggleEstado({
+  estado,
+  onCambiar,
+  disabled,
+}: {
+  estado: string
+  onCambiar: (e: Estado) => void
+  disabled?: boolean
+}) {
+  return (
+    <div style={{ display: 'inline-flex', gap: 4 }} onClick={(e) => e.stopPropagation()}>
+      {PASOS_ESTADO.map((p) => {
+        const activo = p.clave === estado
+        return (
+          <button
+            key={p.clave}
+            className="chico"
+            title={p.titulo}
+            disabled={disabled}
+            onClick={(e) => {
+              e.stopPropagation()
+              onCambiar(p.clave)
+            }}
+            style={{
+              minWidth: 32,
+              fontWeight: 700,
+              padding: '4px 8px',
+              background: activo ? p.color : 'transparent',
+              borderColor: activo ? p.color : 'var(--borde, #ccc)',
+              color: activo ? '#fff' : 'var(--tinta-tenue)',
+              opacity: activo ? 1 : 0.6,
+            }}
+          >
+            {p.icono}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** El detalle completo de una ficha, con el estado de su cotización (toggle). */
 function DetalleFicha({
   ficha,
   alCerrar,
   alMarcar,
+  alBorrar,
   marcando,
+  borrando,
 }: {
   ficha: FichaConRelaciones
   alCerrar: () => void
-  alMarcar: (estado: 'pendiente' | 'concretada' | 'no_concretada') => void
+  alMarcar: (estado: Estado) => void
+  alBorrar: () => void
   marcando: boolean
+  borrando: boolean
 }) {
   const navegar = useNavigate()
   const herramientaResumen = (() => {
@@ -272,18 +361,24 @@ function DetalleFicha({
     const m = resumenMedidas(ficha.medidas)
     return m ? `${h} ${m}` : h
   })()
+  const herramientaConCodigo = ficha.codigo_herramienta
+    ? `${ficha.codigo_herramienta} · ${herramientaResumen}`
+    : herramientaResumen
   return (
     <section className="tarjeta" style={{ marginBottom: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <h2 style={{ margin: 0 }}>
           {ficha.cliente_nombre} — {etiquetaTipoHerramienta(ficha.tipo_herramienta, ficha.tipo_otros)}
         </h2>
-        <button className="chico" onClick={alCerrar}>
-          Cerrar
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="chico peligro" disabled={borrando} onClick={alBorrar}>
+            🗑 Eliminar
+          </button>
+          <button className="chico" onClick={alCerrar}>
+            Cerrar
+          </button>
+        </div>
       </div>
-
-      <BarraEstado estado={ficha.cotizacion?.estado ?? null} total={ficha.cotizacion?.total ?? null} />
 
       <div className="rejilla" style={{ marginTop: 12 }}>
         <Dato etiqueta="Cliente" valor={ficha.cliente_nombre} />
@@ -300,10 +395,14 @@ function DetalleFicha({
         <Dato etiqueta="N° de plano" valor={ficha.plano_numero} />
       </div>
 
+      {ficha.descripcion ? (
+        <p style={{ marginTop: 4, color: 'var(--tinta-tenue)' }}>{ficha.descripcion}</p>
+      ) : null}
+
       <h3 style={{ marginBottom: 6 }}>Medidas</h3>
       <TablaMedidas medidas={ficha.medidas} />
 
-      {/* Cotización: realizar una (si no hay) o ver/rehacer (si hay) + estado. */}
+      {/* Cotización: realizar una (si no hay) o ver/rehacer + estado (toggle). */}
       <div style={{ marginTop: 14 }}>
         <h3 style={{ marginBottom: 6 }}>Cotización</h3>
         {!ficha.cotizacion_id ? (
@@ -318,7 +417,7 @@ function DetalleFicha({
                     senores: ficha.cliente_nombre,
                     cuit: ficha.cliente_cuit ?? undefined,
                   },
-                  herramientaPrefill: herramientaResumen,
+                  herramientaPrefill: herramientaConCodigo,
                 },
               })
             }
@@ -326,95 +425,32 @@ function DetalleFicha({
             Realizar cotización
           </button>
         ) : (
-          <>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-              <button
-                className="chico"
-                onClick={() => navegar('/ventas/cotizacion', { state: { verId: ficha.cotizacion_id } })}
-              >
-                Ver
-              </button>
-              <button
-                className="chico"
-                onClick={() =>
-                  navegar('/ventas/cotizacion', {
-                    state: { rehacerId: ficha.cotizacion_id, fichaId: ficha.id },
-                  })
-                }
-              >
-                Rehacer / nueva
-              </button>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="chico" style={BTN_RECHAZAR} disabled={marcando} onClick={() => alMarcar('no_concretada')}>
-                ✕ Rechazada
-              </button>
-              <button className="chico" disabled={marcando} onClick={() => alMarcar('pendiente')}>
-                ○ Pendiente
-              </button>
-              <button className="chico" style={BTN_APROBAR} disabled={marcando} onClick={() => alMarcar('concretada')}>
-                ✓ Aprobada
-              </button>
-            </div>
-          </>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              className="chico"
+              onClick={() => navegar('/ventas/cotizacion', { state: { verId: ficha.cotizacion_id } })}
+            >
+              Ver
+            </button>
+            <button
+              className="chico"
+              onClick={() =>
+                navegar('/ventas/cotizacion', {
+                  state: { rehacerId: ficha.cotizacion_id, fichaId: ficha.id },
+                })
+              }
+            >
+              Rehacer / nueva
+            </button>
+            <ToggleEstado estado={ficha.cotizacion?.estado ?? 'pendiente'} onCambiar={alMarcar} disabled={marcando} />
+            {ficha.cotizacion?.total ? (
+              <span style={{ marginLeft: 'auto', fontWeight: 600 }}>Total: {ficha.cotizacion.total}</span>
+            ) : null}
+          </div>
         )}
       </div>
     </section>
   )
-}
-
-/** La barra de 3 estados pedida: rechazada ✕ (rojo) · pendiente ○ (azul) · aprobada ✓ (verde). */
-function BarraEstado({ estado, total }: { estado: string | null; total: string | null }) {
-  // cotizaciones_clientes guarda pendiente / concretada / no_concretada.
-  const pasos = [
-    { clave: 'no_concretada', etiqueta: 'Rechazada', icono: '✕', color: 'var(--rojo-accion)' },
-    { clave: 'pendiente', etiqueta: 'Pendiente', icono: '○', color: 'var(--azul)' },
-    { clave: 'concretada', etiqueta: 'Aprobada', icono: '✓', color: 'var(--verde-oscuro)' },
-  ]
-
-  if (!estado) {
-    return (
-      <p className="vacio" style={{ marginTop: 10 }}>
-        Sin cotización todavía.
-      </p>
-    )
-  }
-
-  return (
-    <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-      {pasos.map((p) => {
-        const activo = p.clave === estado
-        return (
-          <div
-            key={p.clave}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 999,
-              fontWeight: activo ? 700 : 400,
-              color: activo ? '#fff' : 'var(--tinta-tenue)',
-              background: activo ? p.color : 'transparent',
-              border: activo ? 'none' : '1px solid var(--borde, #ccc)',
-              opacity: activo ? 1 : 0.6,
-            }}
-          >
-            <span aria-hidden>{p.icono}</span>
-            {p.etiqueta}
-          </div>
-        )
-      })}
-      {total ? <span style={{ marginLeft: 'auto', fontWeight: 600 }}>Total: {total}</span> : null}
-    </div>
-  )
-}
-
-function EstadoCotizacion({ estado }: { estado: string | null }) {
-  if (!estado) return <span className="pastilla gris">Sin cotizar</span>
-  if (estado === 'concretada') return <span className="pastilla verde">✓ Aprobada</span>
-  if (estado === 'no_concretada') return <span className="pastilla roja">✕ Rechazada</span>
-  return <span className="pastilla azul">○ Pendiente</span>
 }
 
 function TablaMedidas({ medidas }: { medidas: MedidasFicha | null }) {
