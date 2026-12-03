@@ -523,8 +523,10 @@ function BarraLateral({
         <small>Panel de administración</small>
       </div>
 
-      {/* El dólar oficial en vivo, como en el encabezado del móvil. */}
-      <IndicadorDolar />
+      {/* El dólar oficial en vivo, como en el encabezado del móvil. El pañolero
+          NO lo ve: maneja stock, no cotiza ni factura, así que el tipo de cambio
+          no le aporta nada. (El resto de los roles del panel sí lo ven.) */}
+      {rol !== 'panol' && <IndicadorDolar />}
 
       {/* Arriba de todo: a qué impresora sale lo que se imprime (panel y
           teléfono). Lo pueden cambiar admin y administración; el resto lo ve
