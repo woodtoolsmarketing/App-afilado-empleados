@@ -36,6 +36,7 @@ import { PaginaRetiros } from './paginas/Retiros'
 import { PaginaRolMaestro } from './paginas/RolMaestro'
 import { PaginaRolesDeVisita } from './paginas/RolesDeVisita'
 import { PaginaStock } from './paginas/Stock'
+import { PaginaRecibosInternos } from './paginas/RecibosInternos'
 import { PaginaTablero } from './paginas/Tablero'
 import { PaginaUsuarios } from './paginas/Usuarios'
 import { PaginaReporteTiempos } from './paginas/ReporteTiempos'
@@ -156,6 +157,13 @@ export function App() {
           <Route
             path="/stock"
             element={gate('panel_stock', <PaginaStock soloLectura={!(sesion.esAdministracion || sesion.esPanol)} />)}
+          />
+          <Route
+            path="/recibos"
+            element={gate(
+              'panel_recibos_internos',
+              <PaginaRecibosInternos soloLectura={!(sesion.esAdministracion || sesion.esPanol)} />,
+            )}
           />
           <Route
             path="/notas"
@@ -310,6 +318,21 @@ function BarraLateral({
       return count ?? 0
     },
     refetchInterval: 30_000,
+  })
+
+  // Recibos internos por vencer o ya vencidos (pendientes). Va como globo sobre
+  // "Recibos internos", igual que las demás colas de trabajo del panel.
+  const { data: recibosAtender } = useQuery({
+    queryKey: ['recibos-por-atender'],
+    queryFn: async () => {
+      const { count } = await supabase
+        .from('vista_recibos_internos')
+        .select('id', { count: 'exact', head: true })
+        .eq('cumplido', false)
+        .in('estado', ['por_vencer', 'vencido'])
+      return count ?? 0
+    },
+    refetchInterval: 60_000,
   })
 
   // Clientes que cargó un vendedor y la oficina todavía no confirmó (código
@@ -473,6 +496,7 @@ function BarraLateral({
     { a: '/backup', icono: '💾', texto: 'Backup', soloAdmin: true },
     { a: '/a-confirmar', icono: '⚠', texto: 'A confirmar', globo: aConfirmar, permiso: 'panel_articulos_confirmar' },
     { a: '/stock', icono: '🗃', texto: 'Stock', globo: stockBajo, permiso: 'panel_stock' },
+    { a: '/recibos', icono: '📑', texto: 'Recibos internos', globo: recibosAtender, permiso: 'panel_recibos_internos' },
     { a: '/problemas', icono: '🛠', texto: 'Problemas', globo: problemas, permiso: 'panel_problemas' },
     { a: '/actualizaciones', icono: '⭮', texto: 'Actualizaciones', permiso: 'panel_actualizaciones' },
   ]

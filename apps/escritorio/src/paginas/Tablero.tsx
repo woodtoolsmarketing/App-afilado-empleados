@@ -444,6 +444,25 @@ function TableroPanol() {
     refetchInterval: 30_000,
   })
 
+  // Recibos internos pendientes, partidos por estado: muestra en el tablero el
+  // estado de esta función (cuántos están por vencer y cuántos ya vencieron).
+  const { data: resumenRecibos } = useQuery({
+    queryKey: ['recibos-resumen-panol'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('vista_recibos_internos')
+        .select('estado')
+        .eq('cumplido', false)
+      if (error) throw error
+      const filas = (data ?? []) as Array<{ estado: string }>
+      return {
+        porVencer: filas.filter((f) => f.estado === 'por_vencer').length,
+        vencidos: filas.filter((f) => f.estado === 'vencido').length,
+      }
+    },
+    refetchInterval: 60_000,
+  })
+
   return (
     <>
       <header className="encabezado-pagina">
@@ -469,13 +488,27 @@ function TableroPanol() {
           etiqueta="Con stock bajo o agotado"
           color={stockBajo ? 'var(--rojo-accion)' : undefined}
         />
+        <TarjetaTablero
+          a="/recibos"
+          valor={resumenRecibos?.porVencer ?? 0}
+          etiqueta="Recibos por vencer"
+          color={resumenRecibos?.porVencer ? '#b45309' : undefined}
+        />
+        <TarjetaTablero
+          a="/recibos"
+          valor={resumenRecibos?.vencidos ?? 0}
+          etiqueta="Recibos vencidos"
+          color={resumenRecibos?.vencidos ? 'var(--rojo-accion)' : undefined}
+        />
       </div>
 
       <section className="tarjeta">
         <h2>Tu trabajo</h2>
         <p className="vacio">
           Desde acá cargás y corregís el stock de las herramientas. Subí el Excel del Gestión o
-          ajustá las cantidades a mano en <Link to="/stock">Stock</Link>.
+          ajustá las cantidades a mano en <Link to="/stock">Stock</Link>. Y llevás el calendario de{' '}
+          <Link to="/recibos">Recibos internos</Link>: con sólo poner la fecha te calcula el próximo
+          vencimiento, y te avisa al teléfono una semana antes.
         </p>
       </section>
     </>

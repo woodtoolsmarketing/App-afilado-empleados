@@ -132,6 +132,7 @@ export type ClaveFuncionPanel =
   | 'panel_cobranzas'
   | 'panel_lugares_entrega_cargar'
   | 'panel_stock'
+  | 'panel_recibos_internos'
   // Módulo de Ventas (vendedor interno)
   | 'panel_ventas_datos_tecnicos'
   | 'panel_ventas_reporte_tecnico'
