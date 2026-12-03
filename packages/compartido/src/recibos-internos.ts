@@ -60,7 +60,7 @@ export interface ReciboInterno {
   creado_por: string | null
   creado_en: string
   actualizado_en: string
-  /** Días hasta la finalización (negativo = ya vencido). */
+  /** Días hasta la finalización (0 o negativo = ya vencido: el día mismo cuenta). */
   dias_restantes: number
   estado: EstadoRecibo
 }
