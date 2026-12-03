@@ -153,6 +153,12 @@ const ADMINISTRACION: Destino[] = [
   { etiqueta: 'USUARIOS Y TELÉFONOS', ir: (n) => n.navigate('AdminUsuarios') },
   { etiqueta: 'CLIENTES (CARTERA)', ir: (n) => n.navigate('AdminClientes') },
   { etiqueta: 'MODIFICACIONES DE CLIENTES', ir: (n) => n.navigate('AdminModificaciones') },
+  // "Buscar actualización" también acá, en Administración: el admin la tiene a
+  // mano dentro de su sección, sin subir hasta Opciones (donde ya está, arriba).
+  {
+    etiqueta: 'BUSCAR ACTUALIZACIÓN',
+    ir: (n) => n.navigate('Configuracion', { seccion: 'actualizaciones' }),
+  },
 ]
 
 /**
