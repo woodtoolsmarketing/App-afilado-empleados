@@ -30,6 +30,41 @@ export const VENDEDORES_RECIBOS = [
 export type VendedorRecibo = (typeof VENDEDORES_RECIBOS)[number]
 
 /**
+ * El número de vendedor de cada uno, para mostrarlo al lado del nombre y poder
+ * categorizar los recibos por vendedor.
+ *
+ * Los pasó la oficina; NO salen de `perfiles` (la lista incluye canales como
+ * "WoodTools" y "Mercado Libre", y algún número es propio del depósito), así que
+ * viven acá a mano, igual que la lista de nombres. Si algún día se agrega un
+ * vendedor sin número, se lo puede dejar afuera de este mapa y la etiqueta cae
+ * sola al nombre solo.
+ */
+export const CODIGO_VENDEDOR_RECIBO: Partial<Record<VendedorRecibo, string>> = {
+  Jonatan: '16',
+  Quevedo: '3',
+  Alan: '4',
+  Nicolas: '15',
+  Golik: '5',
+  Ariel: '12',
+  Sebastian: '2',
+  WoodTools: '0',
+  Bertolazzi: '17',
+  'Sergio Martinez': '12100',
+  Jorge: '18',
+  'Mercado Libre': '1',
+}
+
+/**
+ * 'Nombre (código)' para el desplegable y la lista. Toma un string cualquiera
+ * (un recibo viejo puede tener un vendedor que ya no está en la lista); si no
+ * hay código, devuelve el nombre solo.
+ */
+export function etiquetaVendedorRecibo(nombre: string): string {
+  const codigo = (CODIGO_VENDEDOR_RECIBO as Record<string, string | undefined>)[nombre]
+  return codigo ? `${nombre} (${codigo})` : nombre
+}
+
+/**
  * El estado se calcula en la vista (no se guarda). Acá su tipo y su etiqueta:
  * pendiente → por_vencer (faltando 10 días, "1 semana y 3 días") → vencido; o
  * cumplido cuando el pañol lo marca.

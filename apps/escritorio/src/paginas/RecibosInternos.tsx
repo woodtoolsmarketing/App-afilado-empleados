@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react'
 import {
   ETIQUETA_ESTADO_RECIBO,
   VENDEDORES_RECIBOS,
+  etiquetaVendedorRecibo,
   hoyISORecibo,
   proximaFechaRecibo,
   type EstadoRecibo,
   type ReciboInterno,
 } from '@woodtools/compartido'
 
+import { ImportarRecibos } from '../componentes/ImportarRecibos'
 import {
   actualizarRecibo,
   crearRecibo,
@@ -196,7 +198,29 @@ export function PaginaRecibosInternos({ soloLectura }: { soloLectura: boolean })
       {/* Alta / edición. Sólo para quien puede cargar. */}
       {!soloLectura && (
         <section className="tarjeta" style={{ marginBottom: 14 }}>
-          <h2 style={{ marginTop: 0 }}>{editandoId ? 'Editar recibo interno' : 'Cargar un recibo interno'}</h2>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+              marginBottom: 12,
+            }}
+          >
+            <h2 style={{ margin: 0 }}>{editandoId ? 'Editar recibo interno' : 'Cargar un recibo interno'}</h2>
+            {/* Importar desde el PDF: lee varios recibos escaneados y los deja para revisar.
+                Sólo al cargar uno nuevo (editar es de a uno). */}
+            {!editandoId && (
+              <ImportarRecibos
+                onImportado={(n) => {
+                  setError(null)
+                  setMensaje(`Se importaron ${n} recibo${n === 1 ? '' : 's'}.`)
+                  refrescar()
+                }}
+              />
+            )}
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
             <div className="campo" style={{ marginBottom: 0 }}>
               <label htmlFor="recibo-numero">N° de recibo interno</label>
@@ -218,7 +242,7 @@ export function PaginaRecibosInternos({ soloLectura }: { soloLectura: boolean })
                 <option value="">Elegí un vendedor…</option>
                 {VENDEDORES_RECIBOS.map((v) => (
                   <option key={v} value={v}>
-                    {v}
+                    {etiquetaVendedorRecibo(v)}
                   </option>
                 ))}
               </select>
@@ -316,7 +340,7 @@ export function PaginaRecibosInternos({ soloLectura }: { soloLectura: boolean })
                   <td>
                     <code>{r.numero}</code>
                   </td>
-                  <td>{r.vendedor}</td>
+                  <td>{etiquetaVendedorRecibo(r.vendedor)}</td>
                   <td>{fmtFecha(r.fecha_cargado)}</td>
                   <td>
                     {fmtFecha(r.fecha_finalizacion)}

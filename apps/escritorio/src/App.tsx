@@ -5,6 +5,7 @@ import type { ClaveFuncionPanel, RolUsuario } from '@woodtools/compartido'
 
 import { supabase } from './nucleo/supabase'
 import { IndicadorDolar } from './componentes/IndicadorDolar'
+import { ReportarProblema } from './componentes/ReportarProblema'
 import { SelectorImpresora } from './componentes/SelectorImpresora'
 import { ProveedorAgenteImpresion } from './nucleo/agenteImpresion'
 import { usarAvisoDeEscritorio } from './nucleo/avisoEscritorio'
@@ -27,7 +28,6 @@ import { PaginaIngreso } from './paginas/Ingreso'
 import { PaginaLugaresEntregaACargar } from './paginas/LugaresEntregaACargar'
 import { PaginaMapaClientes } from './paginas/MapaClientes'
 import { PaginaBackup } from './paginas/Backup'
-import { PaginaEstadisticas } from './paginas/Estadisticas'
 import { PaginaEstadoSeguimiento } from './paginas/EstadoSeguimiento'
 import { PaginaMapaEnVivo } from './paginas/MapaEnVivo'
 import { PaginaModificacionesClientes } from './paginas/ModificacionesClientes'
@@ -120,7 +120,6 @@ export function App() {
             path="/backup"
             element={sesion.esAdmin ? <PaginaBackup /> : <Navigate to="/" replace />}
           />
-          <Route path="/estadisticas" element={<PaginaEstadisticas />} />
           <Route
             path="/retiros"
             element={sesion.perfil.aprueba_retiros ? <PaginaRetiros /> : <Navigate to="/" replace />}
@@ -480,7 +479,6 @@ function BarraLateral({
     { a: '/mapa', icono: '◉', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
     { a: '/estado-seguimiento', icono: '📡', texto: 'Estado de geolocalización', solo27o12: true },
     { a: '/clientes-mapa', icono: '🗺', texto: 'Mapa', permiso: 'panel_mapa_clientes' },
-    { a: '/estadisticas', icono: '📊', texto: 'Estadísticas' },
     { a: '/notas', icono: '🧾', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
     { a: '/cola-impresion', icono: '🖨', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
     { a: '/roles', icono: '▤', texto: 'Roles de visita', permiso: 'panel_roles_visita' },
@@ -560,6 +558,9 @@ function BarraLateral({
           <br />
           <span style={{ textTransform: 'capitalize' }}>{rol}</span>
         </div>
+        {/* Reportar un problema: a mano para cualquiera que use el panel, cae en
+            la misma cola que los reportes de la app. */}
+        <ReportarProblema />
         <button className="chico boton-salir" onClick={alSalir}>
           <span aria-hidden>⏻</span> Cerrar sesión
         </button>

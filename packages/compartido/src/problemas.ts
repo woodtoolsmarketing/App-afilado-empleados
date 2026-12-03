@@ -107,9 +107,60 @@ export const MOTIVOS_DE_PROBLEMA: MotivoDeProblema[] = [
 /** El motivo que obliga a escribir de qué se trata. */
 export const MOTIVO_OTRO = 'otro'
 
-/** El rótulo de un motivo. Si el motivo es viejo o desconocido, se muestra tal cual. */
+/**
+ * Los motivos del PANEL de escritorio (la oficina), no de la calle.
+ *
+ * Son otra lista porque los problemas son otros: el panel no tiene mapa ni
+ * cobranzas en el bolsillo, tiene secciones que no cargan, botones que no
+ * responden y cosas que no guardan. Se cuentan igual que los de la app (misma
+ * tabla `reportes_problema`), pero con claves propias —prefijo `panel_`— para
+ * no mezclar "no me abre la app" del vendedor con "no me carga una sección" de
+ * la oficina. El "Otro" sí es el mismo (`otro`), que es un cajón común a las dos.
+ */
+export const MOTIVOS_DE_PROBLEMA_PANEL: MotivoDeProblema[] = [
+  {
+    valor: 'panel_no_carga',
+    etiqueta: 'Una sección no carga o no se ven los datos',
+  },
+  {
+    valor: 'panel_accion',
+    etiqueta: 'Un botón o una acción no responde',
+  },
+  {
+    valor: 'panel_dato_mal',
+    etiqueta: 'Un dato o un número está mal',
+    descripcion: 'Un total que no cierra, un cliente o un precio equivocado.',
+  },
+  {
+    valor: 'panel_no_guarda',
+    etiqueta: 'No puedo guardar un cambio',
+  },
+  {
+    valor: 'panel_impresion',
+    etiqueta: 'Algo no sale por la impresora',
+  },
+  {
+    valor: 'panel_lento',
+    etiqueta: 'El panel va lento o se traba',
+  },
+  {
+    valor: MOTIVO_OTRO,
+    etiqueta: 'Otro',
+    descripcion: 'Contalo con tus palabras en el campo de abajo.',
+  },
+]
+
+/**
+ * El rótulo de un motivo. Si el motivo es viejo o desconocido, se muestra tal
+ * cual. Busca en las dos listas (app y panel) para que la pantalla de problemas
+ * muestre el nombre lindo venga de donde venga el reporte.
+ */
 export function etiquetaDelMotivo(valor: string): string {
-  return MOTIVOS_DE_PROBLEMA.find((m) => m.valor === valor)?.etiqueta ?? valor
+  return (
+    MOTIVOS_DE_PROBLEMA.find((m) => m.valor === valor)?.etiqueta ??
+    MOTIVOS_DE_PROBLEMA_PANEL.find((m) => m.valor === valor)?.etiqueta ??
+    valor
+  )
 }
 
 export type EstadoReporte = 'nuevo' | 'en_revision' | 'resuelto' | 'descartado'

@@ -91,3 +91,48 @@ export async function recibosPorAtender(): Promise<number> {
   if (error) throw error
   return count ?? 0
 }
+
+/** Lo que el edge saca de un PDF de recibo interno (para precargar la carga). */
+export interface ReciboLeido {
+  numero: string
+  vendedor: string
+  descripcion: string
+}
+
+/**
+ * Lee un recibo interno (PDF o foto) con el edge `leer-recibo-interno` (Gemini
+ * visión). Devuelve número / vendedor / descripción para que el pañol revise y
+ * confirme, sin tipear a mano. El `pdfBase64` es SÓLO los datos (sin el prefijo
+ * `data:...;base64,`). Se pasa el token explícito porque `functions.invoke` a
+ * veces no manda el Authorization (ver nota del proyecto).
+ */
+export async function leerReciboPdf(
+  pdfBase64: string,
+  mimeType: string,
+  vendedores: readonly string[],
+): Promise<ReciboLeido> {
+  const { data: sesion } = await supabase.auth.getSession()
+  const token = sesion.session?.access_token
+  const { data, error } = await supabase.functions.invoke('leer-recibo-interno', {
+    body: { pdfBase64, mimeType, vendedores },
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
+  if (error) {
+    // supabase-js devuelve un error genérico y guarda la Response en `context`.
+    // Sacamos el mensaje real del edge ({ error }) para mostrarlo tal cual.
+    let mensaje = error.message
+    try {
+      const cuerpo = await (error as { context?: Response }).context?.json?.()
+      if (cuerpo && typeof cuerpo.error === 'string') mensaje = cuerpo.error
+    } catch {
+      // Sin cuerpo legible: queda el mensaje genérico.
+    }
+    throw new Error(mensaje)
+  }
+  const d = (data ?? {}) as Partial<ReciboLeido>
+  return {
+    numero: typeof d.numero === 'string' ? d.numero : '',
+    vendedor: typeof d.vendedor === 'string' ? d.vendedor : '',
+    descripcion: typeof d.descripcion === 'string' ? d.descripcion : '',
+  }
+}
