@@ -50,6 +50,15 @@ Deno.serve(async (req) => {
     const identificador = String(cuerpo.identificador ?? '').trim().toLowerCase()
     if (!identificador) throw new RespuestaError('Falta el usuario', 400)
 
+    // BLINDAJE (inyección PostgREST): más abajo `identificador` se interpola en
+    // un filtro `.or(usuario.ilike.X,email.ilike.Y)`. Sin validar, una coma o un
+    // `id.eq.<uuid>` dejaría colar condiciones extra y apuntar el pedido a OTRO
+    // usuario (p. ej. un admin). Un usuario o email sólo tiene estos caracteres;
+    // cualquier otra cosa se rechaza antes de armar el filtro.
+    if (!/^[a-z0-9._@+-]+$/.test(identificador)) {
+      throw new RespuestaError('El usuario tiene caracteres no válidos', 400)
+    }
+
     const origen = cuerpo.origen === 'panel' ? 'panel' : 'celular'
     const dispositivoId = String(cuerpo.dispositivo_id ?? '').trim() || null
     const dispositivoDesc = String(cuerpo.dispositivo_desc ?? '').trim() || null

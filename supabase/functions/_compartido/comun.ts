@@ -62,7 +62,7 @@ export interface Llamador {
    * compartido. `administracion` faltaba: el valor sale de la base y podía
    * llegar igual, así que el tipo decía una cosa y la fila decía otra.
    */
-  rol: 'vendedor' | 'tester' | 'supervisor' | 'administracion' | 'admin'
+  rol: 'vendedor' | 'vendedor_interno' | 'tester' | 'supervisor' | 'administracion' | 'admin'
   estado: string
   token: string
 }
@@ -107,6 +107,9 @@ export class RespuestaError extends Error {
 
 export function manejarError(e: unknown): Response {
   if (e instanceof RespuestaError) return error(e.message, e.estado)
+  // El detalle crudo (String(e)) se LOGUEA server-side, NO se devuelve al
+  // cliente: puede filtrar nombres de tablas/columnas o texto interno de errores
+  // de PostgREST. El que llama recibe sólo un mensaje genérico.
   console.error('[woodtools] error no controlado', e)
-  return error('Error interno', 500, String(e))
+  return error('Error interno', 500)
 }

@@ -101,9 +101,13 @@ Deno.serve(async (req) => {
       throw new RespuestaError('No pudimos leer la jornada', 500)
     }
     if (!jornada) throw new RespuestaError('No existe esa jornada', 404)
+    // Autorización por lista BLANCA (antes era lista negra: sólo frenaba a
+    // 'vendedor'/'tester', así que un rol nuevo como 'vendedor_interno' podía
+    // optimizar la jornada de CUALQUIER vendedor). Una jornada ajena la toca
+    // sólo la oficina; la propia, cualquiera.
     if (
       jornada.vendedor_id !== llamador.id &&
-      (llamador.rol === 'vendedor' || llamador.rol === 'tester')
+      !['admin', 'administracion', 'supervisor'].includes(llamador.rol)
     ) {
       throw new RespuestaError('Esa jornada no es tuya', 403)
     }
