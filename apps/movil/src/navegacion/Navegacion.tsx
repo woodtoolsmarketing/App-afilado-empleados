@@ -1,6 +1,7 @@
 import { NavigationContainer, useNavigationContainerRef, type Theme } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import { useCallback, useEffect } from 'react'
+import * as Notifications from 'expo-notifications'
+import { useCallback, useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 
 import { BotonMenu } from '../componentes/Botones'
@@ -188,6 +189,37 @@ export function Navegacion() {
     })
     return () => sub.remove()
   }, [candado.bloqueado])
+
+  /**
+   * #2: tocar el push de "aprobar retiro" abre la pantalla de autorización.
+   *
+   * `useLastNotificationResponse` cubre el arranque en FRÍO (el push que abrió la
+   * app) y en CALIENTE (ya estaba abierta). Va acá arriba con el resto de los
+   * hooks: no puede quedar del otro lado de un return. En frío la respuesta llega
+   * antes de que exista la pila, así que el efecto depende del estado/candado y
+   * reintenta cuando la cuenta queda habilitada y la ruta (gateada por
+   * `aprueba_retiros`) se monta. La `ref` evita que un cambio de estado posterior
+   * (p. ej. destrabar el candado) vuelva a navegar con el mismo push ya atendido.
+   */
+  const respuestaPush = Notifications.useLastNotificationResponse()
+  const pushAtendido = useRef<Notifications.NotificationResponse | null>(null)
+  useEffect(() => {
+    if (!respuestaPush || pushAtendido.current === respuestaPush) return
+    const data = respuestaPush.notification.request.content.data as
+      | { tipo?: string; retiroId?: string }
+      | undefined
+    if (data?.tipo !== 'aprobacion_retiro') return
+    if (estado !== 'habilitado' || !apruebaRetiros) return
+    if (candado.bloqueado || bloqueoUbic.estado !== 'ok') return
+    if (!navRef.isReady()) return
+    pushAtendido.current = respuestaPush
+    navRef.navigate('RetirosParaAprobar', { retiroId: data.retiroId })
+    // En Android `useLastNotificationResponse` devuelve el push que LANZÓ la app
+    // incluso al reabrirla desde el launcher, lo que re-navegaría en cada
+    // arranque. Limpiarla —recién DESPUÉS de navegar, para no perder el retiroId
+    // en el reintento en frío— evita ese rebote.
+    void Notifications.clearLastNotificationResponseAsync()
+  }, [respuestaPush, estado, apruebaRetiros, candado.bloqueado, bloqueoUbic.estado, navRef])
 
   if (estado === 'cargando') {
     return (

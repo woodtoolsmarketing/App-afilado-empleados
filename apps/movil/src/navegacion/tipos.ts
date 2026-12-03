@@ -262,7 +262,7 @@ export type ParametrosApp = {
    * cola de la oficina— o rechaza con un motivo. El menú la esconde para el resto
    * y la lista viene vacía igual (la RPC la gatea).
    */
-  RetirosParaAprobar: undefined
+  RetirosParaAprobar: { retiroId?: string } | undefined
   /**
    * #5: el cotizador (el mismo formulario de la web/PC, en un WebView). Sin
    * parámetros arranca en blanco. `rehacerId` reabre una guardada editable con la

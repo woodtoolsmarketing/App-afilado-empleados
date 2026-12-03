@@ -5,6 +5,7 @@ import { Image } from 'expo-image'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
+import { IndicadorDolar } from './IndicadorDolar'
 import { MenuLateral } from './MenuLateral'
 import { problemaDePantalla } from '../navegacion/problemasPorPantalla'
 import type { ParametrosApp } from '../navegacion/tipos'
@@ -39,7 +40,8 @@ export function Encabezado({ alAbrirMenu }: { alAbrirMenu?: () => void }) {
   const ctx = problemaDePantalla(ruta.name)
 
   return (
-    <View style={estilos.contenedor}>
+    <View style={estilos.wrapper}>
+      <View style={estilos.contenedor}>
       <Pressable
         onPress={alAbrirMenu ?? (() => setMenuAbierto(true))}
         hitSlop={14}
@@ -101,6 +103,13 @@ export function Encabezado({ alAbrirMenu }: { alAbrirMenu?: () => void }) {
       />
 
       <MenuLateral abierto={menuAbierto} alCerrar={() => setMenuAbierto(false)} />
+      </View>
+
+      {/* El dólar oficial EN VIVO, a un costado, en TODAS las pantallas (el
+          encabezado ya está en las 27). Una sola query, compartida. */}
+      <View style={estilos.filaDolar}>
+        <IndicadorDolar />
+      </View>
     </View>
   )
 }
@@ -115,12 +124,22 @@ function iniciales(nombre?: string | null): string {
 }
 
 const usarEstilos = hojaDeTema((t) => ({
+  wrapper: {
+    // Columna: la fila del encabezado arriba, el dólar debajo, a un costado.
+  },
   contenedor: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: espaciado.base,
     paddingVertical: espaciado.sm,
     gap: espaciado.md,
+  },
+  filaDolar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: espaciado.base,
+    paddingBottom: espaciado.xs,
+    marginTop: -espaciado.xs,
   },
   hamburguesa: {
     width: 34,

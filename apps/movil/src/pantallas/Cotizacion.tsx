@@ -10,11 +10,13 @@ import { Aviso } from '../componentes/Estado'
 import { BotonSecundario } from '../componentes/Botones'
 import { Encabezado } from '../componentes/Encabezado'
 import { BarraPanel, Pantalla, Panel } from '../componentes/Pantalla'
+import { AUTOCOMPLETAR_JS } from '../cotizacion/autocompletar-cotizacion'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
+import { buscarClientes } from '../servicios/clientes'
 import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
 // El dólar oficial de hoy sale de este servicio (ojo: NO el obtenerCotizacion de
 // arriba, que trae una cotización guardada). Va aliasado para no chocar.
-import { obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
+import { buscarArticulos, obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
 import type { PropsPantalla } from '../navegacion/tipos'
 import { usarTema } from '../nucleo/tema'
 
@@ -89,6 +91,8 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
   // arriba (que queda "usado" al cargar cliente/datos) porque el dólar puede
   // llegar después de que el puente ya estaba listo.
   const tcInyectado = useRef(false)
+  // El script de autocompletar (cliente + herramienta) se inyecta una sola vez.
+  const autocompletarInyectado = useRef(false)
 
   const {
     data: previa,
@@ -163,6 +167,14 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
         ";el.dispatchEvent(new Event('input',{bubbles:true}));}})(); true;",
     )
   }, [modo, puenteListo, dolarHoy])
+
+  // Autocompletar (cliente + herramienta): se inyecta una sola vez, apenas el
+  // puente está listo (ahí ya existe el DOM del form y window.prefillCliente).
+  useEffect(() => {
+    if (!puenteListo || autocompletarInyectado.current) return
+    autocompletarInyectado.current = true
+    webRef.current?.injectJavaScript(AUTOCOMPLETAR_JS)
+  }, [puenteListo])
 
   function nombrePdfLimpio(nombre: string) {
     return String(nombre || 'Cotizacion.pdf').replace(/[\\/:*?"<>|]/g, '-')
@@ -248,6 +260,14 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
     })
   }
 
+  // Responde una búsqueda pedida desde el autocompletar del WebView.
+  function responderBusqueda(reqId: string, datos: unknown[]) {
+    const json = JSON.stringify(datos)
+    webRef.current?.injectJavaScript(
+      `window.__responderBusqueda(${JSON.stringify(reqId)}, ${json}); true;`,
+    )
+  }
+
   async function alMensaje(evento: WebViewMessageEvent) {
     let msg: Record<string, unknown>
     try {
@@ -264,6 +284,49 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
       Alert.alert('No se pudo armar el PDF', String(msg.mensaje))
       return
     }
+
+    // Autocompletar: el WebView pide buscar un cliente o una herramienta y la app
+    // responde con la lista (los mismos servicios que usa la nota de pedido).
+    if (msg.tipo === 'buscarCliente') {
+      const reqId = String(msg.reqId ?? '')
+      let datos: unknown[] = []
+      try {
+        const r = await buscarClientes(String(msg.q ?? ''))
+        datos = r.slice(0, 12).map((c) => ({
+          razon_social: c.razon_social,
+          codigo: c.codigo,
+          cuit: c.cuit,
+          contacto_nombre: c.contacto_nombre,
+          direccion: c.direccion,
+          localidad: c.localidad,
+          provincia: c.provincia,
+        }))
+      } catch {
+        // Sin señal o error: lista vacía (el desplegable no muestra nada).
+      }
+      responderBusqueda(reqId, datos)
+      return
+    }
+    if (msg.tipo === 'buscarArticulo') {
+      const reqId = String(msg.reqId ?? '')
+      let datos: unknown[] = []
+      try {
+        const r = await buscarArticulos(String(msg.q ?? ''))
+        datos = r.slice(0, 12).map((a) => ({
+          codigo: a.codigo,
+          descripcion: a.descripcion,
+          medida: a.medida,
+          precio: a.precio,
+          moneda: a.moneda,
+          sin_precio: a.sin_precio,
+        }))
+      } catch {
+        // idem
+      }
+      responderBusqueda(reqId, datos)
+      return
+    }
+
     if (msg.tipo !== 'pdf') return
 
     // Un segundo 'pdf' (doble toque) mientras se procesa el primero se ignora.
