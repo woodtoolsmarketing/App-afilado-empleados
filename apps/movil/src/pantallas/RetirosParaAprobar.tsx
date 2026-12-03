@@ -29,9 +29,11 @@ import { hojaDeTema, usarTema } from '../nucleo/tema'
  * para cualquier otro llega vacía, así que esta pantalla no filtra permisos a
  * mano (igual el menú la esconde).
  */
-export function PantallaRetirosParaAprobar({ navigation }: PropsPantalla<'RetirosParaAprobar'>) {
+export function PantallaRetirosParaAprobar({ navigation, route }: PropsPantalla<'RetirosParaAprobar'>) {
   const estilos = usarEstilos()
   const cliente = useQueryClient()
+  // Si entró desde la push de un retiro puntual, resaltamos esa tarjeta.
+  const retiroDestacado = route.params?.retiroId
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ['retiros-para-aprobar'],
@@ -99,6 +101,7 @@ export function PantallaRetirosParaAprobar({ navigation }: PropsPantalla<'Retiro
               <TarjetaRetiro
                 key={r.retiro_id}
                 retiro={r}
+                destacado={r.retiro_id === retiroDestacado}
                 alVerNota={(notaId) => navigation.navigate('DetalleNota', { notaId })}
                 alAprobar={() => aprobar.mutate(r.retiro_id)}
                 alRechazar={(motivo) => rechazar.mutate({ retiroId: r.retiro_id, motivo })}
@@ -115,6 +118,7 @@ export function PantallaRetirosParaAprobar({ navigation }: PropsPantalla<'Retiro
 
 function TarjetaRetiro({
   retiro,
+  destacado,
   alVerNota,
   alAprobar,
   alRechazar,
@@ -122,6 +126,7 @@ function TarjetaRetiro({
   rechazando,
 }: {
   retiro: RetiroParaAprobar
+  destacado?: boolean
   alVerNota: (notaId: string) => void
   alAprobar: () => void
   alRechazar: (motivo: string) => void
@@ -135,7 +140,7 @@ function TarjetaRetiro({
   const ocupado = aprobando || rechazando
 
   return (
-    <View style={estilos.tarjeta}>
+    <View style={[estilos.tarjeta, destacado && estilos.tarjetaDestacada]}>
       <View style={estilos.cabecera}>
         <Text style={estilos.vendedor}>{retiro.vendedor_nombre || 'Vendedor'}</Text>
         <Text style={estilos.hora}>{formatearHora(retiro.creado_en)}</Text>
@@ -234,6 +239,7 @@ const usarEstilos = hojaDeTema((t) => ({
     padding: espaciado.md,
     gap: espaciado.xs,
   },
+  tarjetaDestacada: { borderColor: t.colores.azul, backgroundColor: t.colores.panelClaro },
   cabecera: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   vendedor: {
     fontFamily: t.tipografia.familia.subtitulo,

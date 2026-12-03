@@ -136,7 +136,10 @@ export const AUTOCOMPLETAR_JS = `(function(){
   ['senores','cuit-cliente'].forEach(function(id){
     var input = document.getElementById(id); if (!input) return;
     input.setAttribute('autocomplete','off');
-    input.addEventListener('input', function(){ buscarCli(input); });
+    // Sólo el tecleo REAL abre la lista. El 'input' sintético que dispara
+    // elegirCliente (para que el form recalcule) tiene isTrusted=false → se
+    // ignora, si no la lista se reabre sola sobre el campo recién cargado.
+    input.addEventListener('input', function(e){ if (e && e.isTrusted === false) return; buscarCli(input); });
     input.addEventListener('blur', function(){ setTimeout(function(){ if (ancla===input) ocultar(); }, 180); });
   });
 
@@ -144,6 +147,7 @@ export const AUTOCOMPLETAR_JS = `(function(){
   if (cuerpo){
     var buscarArt = deb(function(input){ buscar('buscarArticulo', input, filaArticulo, function(a){ elegirArticulo(input, a); }); }, 350);
     cuerpo.addEventListener('input', function(e){
+      if (e && e.isTrusted === false) return;   // idem: el 'input' sintético de elegirArticulo no re-busca
       var t = e.target; if (t && t.classList && t.classList.contains('inp-desc')) buscarArt(t);
     });
     cuerpo.addEventListener('blur', function(e){
