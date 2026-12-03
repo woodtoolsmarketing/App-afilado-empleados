@@ -2,10 +2,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { AUTOCOMPLETAR_JS } from '../cotizacion/autocompletar-cotizacion'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
 import { supabase } from '../nucleo/supabase'
 import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
-import { obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
+import { buscarArticulos, buscarClientes, obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
 
 /**
  * "Cotización" en el panel (módulo de ventas).
@@ -62,6 +63,7 @@ export function PaginaCotizacionVentas() {
   const inyectado = useRef(false)
   const procesandoPdf = useRef(false)
   const cambioEnviado = useRef(false)
+  const autocompletarInyectado = useRef(false)
 
   const { data: previa } = useQuery({
     queryKey: ['cotizacion-panel', cotizacionId],
@@ -117,6 +119,20 @@ export function PaginaCotizacionVentas() {
     aIframe({ tipo: 'tipoCambio', valor: dolar.venta })
   }, [puenteListo, dolar])
 
+  // Autocompletar (cliente + herramienta): se inyecta en el iframe una sola vez,
+  // apenas el puente está listo. srcDoc es del mismo origen, así que el padre
+  // puede appendear el <script> al documento del iframe.
+  useEffect(() => {
+    if (!puenteListo || autocompletarInyectado.current) return
+    autocompletarInyectado.current = true
+    const doc = iframeRef.current?.contentDocument
+    if (doc) {
+      const s = doc.createElement('script')
+      s.textContent = AUTOCOMPLETAR_JS
+      ;(doc.body || doc.documentElement).appendChild(s)
+    }
+  }, [puenteListo])
+
   // Escuchar al iframe (sólo los mensajes que vienen de ÉL).
   useEffect(() => {
     async function alMensaje(e: MessageEvent) {
@@ -132,6 +148,49 @@ export function PaginaCotizacionVentas() {
         setMensaje('No se pudo armar el PDF: ' + String((m as { mensaje?: string }).mensaje ?? ''))
         return
       }
+
+      // Autocompletar: el iframe pide buscar un cliente o una herramienta y el
+      // panel responde con la lista (los mismos servicios que la nota de pedido).
+      if (m.tipo === 'buscarCliente') {
+        const reqId = String((m as { reqId?: string }).reqId ?? '')
+        let resultados: unknown[] = []
+        try {
+          const r = await buscarClientes(String((m as { q?: string }).q ?? ''))
+          resultados = r.slice(0, 12).map((c) => ({
+            razon_social: c.razon_social,
+            codigo: c.codigo,
+            cuit: c.cuit,
+            contacto_nombre: c.contacto_nombre,
+            direccion: c.direccion,
+            localidad: c.localidad,
+            provincia: c.provincia,
+          }))
+        } catch {
+          // Sin señal o error: lista vacía.
+        }
+        aIframe({ tipo: 'resultadoBusqueda', reqId, resultados })
+        return
+      }
+      if (m.tipo === 'buscarArticulo') {
+        const reqId = String((m as { reqId?: string }).reqId ?? '')
+        let resultados: unknown[] = []
+        try {
+          const r = await buscarArticulos(String((m as { q?: string }).q ?? ''))
+          resultados = r.slice(0, 12).map((a) => ({
+            codigo: a.codigo,
+            descripcion: a.descripcion,
+            medida: a.medida,
+            precio: a.precio,
+            moneda: a.moneda,
+            sin_precio: a.sin_precio,
+          }))
+        } catch {
+          // idem
+        }
+        aIframe({ tipo: 'resultadoBusqueda', reqId, resultados })
+        return
+      }
+
       if (m.tipo !== 'pdf') return
 
       if (procesandoPdf.current) return // doble "Terminar"
