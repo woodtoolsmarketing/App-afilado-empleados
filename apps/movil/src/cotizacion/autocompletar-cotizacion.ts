@@ -88,7 +88,10 @@ export const AUTOCOMPLETAR_JS = `(function(){
       if (loc && c.provincia) loc.dataset.provincia = c.provincia;
       var pais = document.getElementById('pais');
       if (pais && !pais.value) pais.value = 'Argentina';
-      ['senores','cuit-cliente','domicilio','localidad','pais'].forEach(function(id){
+      // NO disparamos 'input' en localidad/pais: esos campos tienen su propio
+      // sugeridor en el cotizador y se abriría solo, tapando el I.V.A. tras elegir.
+      // prefillCliente ya les puso el .value (form vanilla, con eso alcanza).
+      ['senores','cuit-cliente','domicilio'].forEach(function(id){
         var el = document.getElementById(id); if (el) el.dispatchEvent(new Event('input',{bubbles:true}));
       });
     } catch(e){}
