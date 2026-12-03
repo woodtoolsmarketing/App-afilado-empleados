@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { ClaveFuncionPanel, RolUsuario } from '@woodtools/compartido'
 
 import { supabase } from './nucleo/supabase'
+import { IndicadorDolar } from './componentes/IndicadorDolar'
 import { SelectorImpresora } from './componentes/SelectorImpresora'
 import { ProveedorAgenteImpresion } from './nucleo/agenteImpresion'
 import { usarAvisoDeEscritorio } from './nucleo/avisoEscritorio'
@@ -521,6 +522,9 @@ function BarraLateral({
         WOODTOOLS
         <small>Panel de administración</small>
       </div>
+
+      {/* El dólar oficial en vivo, como en el encabezado del móvil. */}
+      <IndicadorDolar />
 
       {/* Arriba de todo: a qué impresora sale lo que se imprime (panel y
           teléfono). Lo pueden cambiar admin y administración; el resto lo ve
