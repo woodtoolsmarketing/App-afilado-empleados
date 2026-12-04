@@ -275,7 +275,9 @@ const usarEstilos = hojaDeTema((t) => ({
   reporteCuerpo: {
     padding: espaciado.base,
     borderWidth: 2,
-    borderColor: t.colores.borde,
+    // `contorno`, no `borde`: el recuadro punteado es la seña de "tocá para
+    // reportar", y con el hilo de `borde` (1,4:1) esa seña no se ve. Ver marca.ts.
+    borderColor: t.colores.contorno,
     borderStyle: 'dashed',
     borderRadius: radios.sm,
     backgroundColor: t.colores.panelClaro,

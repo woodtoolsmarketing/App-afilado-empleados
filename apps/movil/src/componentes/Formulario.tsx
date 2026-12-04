@@ -937,7 +937,11 @@ const usarEstilos = hojaDeTema((t) => ({
     minHeight: TOQUE_MINIMO,
     backgroundColor: t.colores.campo,
     borderWidth: 2,
-    borderColor: t.colores.borde,
+    // `contorno`, no `borde`: un campo vacío sólo se reconoce por su borde, y el
+    // hilo de las tarjetas (1,4:1) no alcanza —la WCAG pide 3:1 para el canto de
+    // un control, y bajo el sol un campo blanco con borde casi invisible sobre
+    // una tarjeta blanca no se encuentra—. Ver marca.ts.
+    borderColor: t.colores.contorno,
     borderRadius: radios.sm,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1082,7 +1086,8 @@ const usarEstilos = hojaDeTema((t) => ({
     width: 36,
     height: 36,
     borderWidth: 2.5,
-    borderColor: t.colores.borde,
+    // `contorno`: la casilla vacía es un control, su canto tiene que verse (3:1).
+    borderColor: t.colores.contorno,
     borderRadius: radios.sm,
     backgroundColor: t.colores.campoBlanco,
     alignItems: 'center',
@@ -1166,7 +1171,9 @@ const usarEstilos = hojaDeTema((t) => ({
     justifyContent: 'center',
     backgroundColor: t.colores.campoBlanco,
     borderWidth: 2,
-    borderColor: t.colores.borde,
+    // `contorno`: el botón de cerrar es blanco sobre la hoja clara; su aro lo
+    // hace tocable (ver marca.ts).
+    borderColor: t.colores.contorno,
   },
   hojaCerrarTexto: {
     fontFamily: t.tipografia.familia.subtitulo,
@@ -1177,7 +1184,8 @@ const usarEstilos = hojaDeTema((t) => ({
     minHeight: TOQUE_MINIMO,
     backgroundColor: t.colores.campoBlanco,
     borderWidth: 2,
-    borderColor: t.colores.borde,
+    // `contorno`: el buscador es un campo de texto; su borde tiene que verse (3:1).
+    borderColor: t.colores.contorno,
     borderRadius: radios.sm,
     paddingHorizontal: espaciado.md,
     fontFamily: t.tipografia.familia.cuerpo,
@@ -1214,8 +1222,7 @@ const usarEstilos = hojaDeTema((t) => ({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: t.colores.rojoSolido,
-    borderWidth: 2,
-    borderColor: t.colores.borde,
+    // Sin borde: botón relleno rojo, lo define el relleno (ver BotonMenu).
     borderRadius: radios.sm,
   },
   hojaListoTexto: {
@@ -1247,7 +1254,8 @@ const usarEstilos = hojaDeTema((t) => ({
     height: 26,
     borderRadius: 13,
     borderWidth: 2.5,
-    borderColor: t.colores.borde,
+    // `contorno`: el radio sin elegir es un control; su aro tiene que verse (3:1).
+    borderColor: t.colores.contorno,
     alignItems: 'center',
     justifyContent: 'center',
   },

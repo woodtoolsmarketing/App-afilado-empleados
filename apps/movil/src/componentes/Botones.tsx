@@ -198,8 +198,10 @@ const usarEstilos = hojaDeTema((t) => ({
   menu: {
     minHeight: 74,
     backgroundColor: t.colores.rojoBoton,
-    borderWidth: 2.5,
-    borderColor: t.colores.borde,
+    // Sin borde: el relleno rojo y la sombra ya lo despegan de la tarjeta. El
+    // borde de 2,5 px era del diseño viejo de canto marcado (ver marca.ts): un
+    // contorno neutro sobre un botón relleno es lo primero que saca un sistema
+    // moderno.
     borderRadius: radios.sm,
     paddingHorizontal: espaciado.base,
     paddingVertical: espaciado.md,
@@ -232,8 +234,7 @@ const usarEstilos = hojaDeTema((t) => ({
   principal: {
     minHeight: TOQUE_MINIMO,
     backgroundColor: t.colores.verde,
-    borderWidth: 2.5,
-    borderColor: t.colores.borde,
+    // Sin borde: el relleno verde y la sombra lo definen (ver BotonMenu).
     borderRadius: radios.sm,
     paddingHorizontal: espaciado.lg,
     justifyContent: 'center',
@@ -256,7 +257,10 @@ const usarEstilos = hojaDeTema((t) => ({
   secundario: {
     minHeight: TOQUE_MINIMO,
     borderWidth: 2,
-    borderColor: t.colores.borde,
+    // `contorno`, no `borde`: el relleno `panelClaro` casi no se despega de la
+    // tarjeta blanca, así que a este botón lo define su borde y tiene que verse
+    // (WCAG 1.4.11, 3:1). Es el "botón de contorno" por definición.
+    borderColor: t.colores.contorno,
     borderRadius: radios.sm,
     backgroundColor: t.colores.panelClaro,
     paddingHorizontal: espaciado.base,
@@ -282,15 +286,20 @@ const usarEstilos = hojaDeTema((t) => ({
     minWidth: 130,
     minHeight: TOQUE_MINIMO,
     borderWidth: 2.5,
-    borderColor: t.colores.borde,
+    // `contorno`: sin elegir, el relleno es `panelClaro` y casi no se ve sobre
+    // la tarjeta; el borde visible es lo que lo hace tocable. El elegido se
+    // enmarca con su propio color (ver siActivo/noActivo).
+    borderColor: t.colores.contorno,
     borderRadius: radios.sm,
     justifyContent: 'center',
     alignItems: 'center',
     ...sombras.boton,
   },
-  siActivo: { backgroundColor: t.colores.verde },
+  // El elegido enmarca su borde con su propio relleno: así no le queda el aro
+  // gris de `contorno` encima del color, y el no elegido sí lo conserva.
+  siActivo: { backgroundColor: t.colores.verde, borderColor: t.colores.verde },
   siInactivo: { backgroundColor: t.colores.panelClaro },
-  noActivo: { backgroundColor: t.colores.rojoAccion },
+  noActivo: { backgroundColor: t.colores.rojoAccion, borderColor: t.colores.rojoAccion },
   noInactivo: { backgroundColor: t.colores.panelClaro },
   siNoConError: { borderColor: t.colores.rojoAccion, borderWidth: 3 },
   siNoTexto: {

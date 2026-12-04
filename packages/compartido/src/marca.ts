@@ -44,6 +44,21 @@ export const colores = {
    */
   borde: '#E1D7D3',
 
+  /**
+   * El contorno de los CONTROLES: campos de texto, casillas, el botón secundario.
+   *
+   * Distinto de `borde`, y la diferencia es de accesibilidad, no de gusto. Una
+   * tarjeta se despega del lienzo con la sombra y le alcanza un hilo; un campo
+   * de texto es un control y su límite TIENE que verse. La WCAG 2.2 (1.4.11)
+   * pide 3:1 para el borde de un control, y el hilo de `borde` —#E1D7D3 sobre un
+   * campo blanco— da 1,4:1: un canto que bajo el sol, que es donde el vendedor
+   * mira la pantalla, desaparece. Este gris medio da 3,8:1 sobre el blanco: se
+   * ve dónde se toca sin volver a la jaula de bordes negros de antes. En el tema
+   * oscuro el borde del panel ya es un gris visible, así que ahí `contorno` y
+   * `borde` coinciden.
+   */
+  contorno: '#8D817C',
+
   /** Rojo institucional. El acento: pastillas, totales, el indicador de carga. */
   rojo: '#B30F0F',
   rojoOscuro: '#8A0B0B',
@@ -67,7 +82,7 @@ export const colores = {
   panelClaro: '#FAF6F5',
   panelOscuro: '#EBE3E0',
 
-  /** Campos de formulario: blancos, definidos por el borde fino. */
+  /** Campos de formulario: blancos, definidos por el `contorno` (un gris que se ve). */
   campo: '#FFFFFF',
   campoBlanco: '#FFFFFF',
 
@@ -80,12 +95,24 @@ export const colores = {
   /** Verde de "INICIAR SESIÓN" / "CONTINUAR" / "SÍ". */
   verde: '#00C853',
   verdeOscuro: '#009B40',
-  /** Rojo del botón "NO", más saturado que el fondo para que se distinga. */
-  rojoAccion: '#E01B24',
+  /**
+   * Rojo del botón "NO" y de los errores. Más saturado que el fondo para que se
+   * distinga. Un punto más oscuro que el #E01B24 de antes: como texto de alerta
+   * sobre el lienzo cálido ese daba 4,2:1 (no llegaba al 4,5 que pide la WCAG) y
+   * el blanco sobre el botón "NO" quedaba justo; este #C62424 sube a 4,96:1 como
+   * texto y a 5,7:1 el blanco encima.
+   */
+  rojoAccion: '#C62424',
 
   ambar: '#F5A524',
   ambarOscuro: '#B87A12',
-  azul: '#1D6FE0',
+  /**
+   * El azul de los enlaces y del foco. Un punto más oscuro que el #1D6FE0 de
+   * antes: el enlace "Olvidé mi contraseña" sobre el lienzo cálido daba 4,15:1
+   * —no pasa—; este #1A5CB8 da 5,6:1. Sigue siendo claramente azul (convención
+   * de enlace) y como borde de foco sobra el 3:1.
+   */
+  azul: '#1A5CB8',
 
   /** Estados de parada. */
   estadoPendiente: '#7A7A7A',
@@ -255,6 +282,14 @@ export const paletaOscura: Paleta = {
    * contorno; un punto más claro y la pantalla se llena de jaulas grises.
    */
   borde: '#807576',
+
+  /**
+   * El contorno de los controles (ver la paleta clara). En el oscuro el borde
+   * del panel ya es un gris que se ve —ese mismo 3,2-4,3:1 calculado arriba—,
+   * así que el campo y la tarjeta pueden compartir valor: no hace falta un gris
+   * aparte para que el límite del control se distinga.
+   */
+  contorno: '#807576',
 
   /**
    * El acento se aclara por lo mismo. El #B30F0F de la marca sobre el panel
