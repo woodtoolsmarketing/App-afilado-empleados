@@ -48,8 +48,20 @@ for (const archivo of [path.join(__dirname, '.env'), path.join(RAIZ_MONOREPO, '.
  * ignora a propósito—) y, si no, una copia local en `apps/movil/` para compilar a
  * mano. Sin ninguna, el bloque se omite y el build sale sin push (el token no se
  * toma y la app funciona igual).
+ *
+ * ─── La beta va SIN push a propósito ─────────────────────────────────────────
+ *
+ * La variante beta es un carril de prueba aislado y su `package`
+ * (`com.woodtools.roldevisita.beta`) NO está registrado en el proyecto de
+ * Firebase. El plugin de Google Services de Gradle, cuando encuentra un
+ * `google-services.json`, exige un cliente que coincida con el applicationId y,
+ * si no lo hay, CORTA el build ("No matching client found for package name
+ * …beta") —fue exactamente lo que volteó el primer build de la beta—. Como la
+ * beta sólo sirve para ver el diseño en un teléfono, el push no hace falta: se
+ * le niega el archivo y el build sale (sin push) en vez de fallar.
  */
 const RUTA_GOOGLE_SERVICES = (() => {
+  if (process.env.APP_VARIANTE === 'beta') return null
   const secreto = process.env.GOOGLE_SERVICES_JSON
   if (secreto && fs.existsSync(secreto)) return secreto
   const local = path.join(__dirname, 'google-services.json')
