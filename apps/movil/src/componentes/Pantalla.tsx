@@ -19,8 +19,8 @@ import type { ParametrosApp } from '../navegacion/tipos'
 import { hojaDeTema } from '../nucleo/tema'
 
 /**
- * Estructura visual común a todas las pantallas: fondo rojo de la marca y, por
- * encima, el panel gris con borde negro marcado de los mockups.
+ * Estructura visual común a todas las pantallas: el lienzo claro de la marca y,
+ * por encima, la tarjeta blanca que se despega con una sombra suave.
  */
 
 export function Pantalla({
@@ -258,9 +258,9 @@ const usarEstilos = hojaDeTema((t) => ({
   panel: {
     flex: 1,
     backgroundColor: t.colores.panel,
-    borderWidth: 2.5,
+    borderWidth: 1,
     borderColor: t.colores.borde,
-    borderRadius: radios.sm,
+    borderRadius: radios.base,
     marginHorizontal: espaciado.md,
     marginBottom: espaciado.md,
     overflow: 'hidden',

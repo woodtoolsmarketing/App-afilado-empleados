@@ -275,10 +275,11 @@ const usarEstilos = hojaDeTema((t) => ({
     padding: espaciado.lg,
     gap: espaciado.base,
   },
+  // El logo flota en el lienzo claro; chapa blanca sólo en el tema oscuro.
   logo: {
     width: 200,
     height: 78,
-    backgroundColor: t.colores.blanco,
+    backgroundColor: t.oscuro ? t.colores.blanco : 'transparent',
     borderRadius: radios.base,
     marginBottom: espaciado.sm,
   },
@@ -286,28 +287,24 @@ const usarEstilos = hojaDeTema((t) => ({
   titulo: {
     fontFamily: t.tipografia.familia.titulo,
     fontSize: t.tipografia.tamano.xxl,
-    color: t.colores.blanco,
+    color: t.colores.tinta,
     textAlign: 'center',
     lineHeight: t.tipografia.tamano.xxl * t.tipografia.interlineado.ajustado,
   },
   texto: {
     fontFamily: t.tipografia.familia.cuerpo,
     fontSize: t.tipografia.tamano.sm,
-    color: 'rgba(255,255,255,0.92)',
+    color: t.colores.tintaSuave,
     textAlign: 'center',
     lineHeight: t.tipografia.tamano.sm * t.tipografia.interlineado.holgado,
   },
   ficha: {
-    /*
-     * Un velo negro sobre el rojo de la marca recorta la ficha; sobre el fondo
-     * oscuro no recorta nada —negro al 22 % sobre negro— y los tres renglones
-     * quedaban flotando sueltos. Con el borde se leen como una caja en los dos
-     * temas sin cambiar el aspecto del claro.
-     */
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    borderWidth: t.oscuro ? 1.5 : 0,
+    // La ficha de datos se lee como una tarjeta sobre el lienzo: superficie
+    // blanca y borde fino, en los dos temas.
+    backgroundColor: t.colores.panel,
+    borderWidth: 1,
     borderColor: t.colores.borde,
-    borderRadius: radios.sm,
+    borderRadius: radios.base,
     padding: espaciado.md,
     gap: espaciado.xs,
     alignSelf: 'stretch',
@@ -315,7 +312,7 @@ const usarEstilos = hojaDeTema((t) => ({
   fichaLinea: {
     fontFamily: t.tipografia.familia.cuerpo,
     fontSize: t.tipografia.tamano.xs,
-    color: t.colores.blanco,
+    color: t.colores.tinta,
   },
   fichaEtiqueta: { fontFamily: t.tipografia.familia.subtitulo },
 

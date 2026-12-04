@@ -150,7 +150,7 @@ const usarEstilos = hojaDeTema((t) => ({
   linea: {
     height: 3.5,
     borderRadius: 2,
-    backgroundColor: t.colores.blanco,
+    backgroundColor: t.colores.tinta,
   },
   presionado: { opacity: 0.6 },
 
@@ -159,7 +159,7 @@ const usarEstilos = hojaDeTema((t) => ({
     height: 38,
     borderRadius: 19,
     borderWidth: 2,
-    borderColor: t.colores.blanco,
+    borderColor: t.colores.rojo,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -178,7 +178,7 @@ const usarEstilos = hojaDeTema((t) => ({
     height: 54,
     borderRadius: 27,
     borderWidth: 2,
-    borderColor: t.colores.blanco,
+    borderColor: t.colores.borde,
     overflow: 'hidden',
     backgroundColor: t.colores.panelOscuro,
   },
@@ -202,17 +202,19 @@ const usarEstilos = hojaDeTema((t) => ({
   nombre: {
     fontFamily: t.tipografia.familia.subtitulo,
     fontSize: t.tipografia.tamano.base,
-    color: t.colores.blanco,
+    color: t.colores.tinta,
   },
   rol: {
     fontFamily: t.tipografia.familia.cuerpo,
     fontSize: t.tipografia.tamano.xs,
-    color: 'rgba(255,255,255,0.9)',
+    color: t.colores.tintaSuave,
   },
+  // El logo es negro-sobre-claro: en el lienzo claro flota sin chapa; en el
+  // tema oscuro necesita la chapa blanca para no desaparecer sobre el casi-negro.
   logo: {
     width: 104,
     height: 46,
-    backgroundColor: t.colores.blanco,
+    backgroundColor: t.oscuro ? t.colores.blanco : 'transparent',
     borderRadius: radios.sm,
   },
 }))

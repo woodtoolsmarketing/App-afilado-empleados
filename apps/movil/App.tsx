@@ -137,8 +137,8 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <QueryClientProvider client={clienteConsultas}>
-          {/* Clara en los dos temas: abajo hay rojo intenso o casi negro. */}
-          <StatusBar style="light" backgroundColor={tema.colores.fondo} />
+          {/* Oscura sobre el lienzo claro; clara sobre el casi-negro del tema oscuro. */}
+          <StatusBar style={tema.oscuro ? 'light' : 'dark'} backgroundColor={tema.colores.fondo} />
           <Navegacion />
           {/* El modal de "bajando la actualización", global: la descarga puede
               arrancar desde cualquier pantalla (ofrecerApk) y el progreso se sigue

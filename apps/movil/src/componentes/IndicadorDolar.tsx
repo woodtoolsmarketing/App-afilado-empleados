@@ -66,7 +66,9 @@ const usarEstilos = hojaDeTema((t) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: t.colores.panel,
+    borderWidth: 1,
+    borderColor: t.colores.borde,
     borderRadius: radios.sm,
     paddingHorizontal: espaciado.sm,
     paddingVertical: 3,
@@ -75,12 +77,12 @@ const usarEstilos = hojaDeTema((t) => ({
   etiqueta: {
     fontFamily: t.tipografia.familia.subtitulo,
     fontSize: t.tipografia.tamano.micro,
-    color: 'rgba(255,255,255,0.85)',
+    color: t.colores.tintaSuave,
     letterSpacing: 0.5,
   },
   valor: {
     fontFamily: t.tipografia.familia.subtitulo,
     fontSize: t.tipografia.tamano.sm,
-    color: t.colores.blanco,
+    color: t.colores.tinta,
   },
 }))

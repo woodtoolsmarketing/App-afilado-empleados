@@ -162,20 +162,20 @@ const usarEstilos = hojaDeTema((t) => ({
     paddingBottom: espaciado.xxl,
     gap: espaciado.base,
   },
+  // El logo flota en el lienzo claro; chapa blanca sólo en el tema oscuro.
   logo: {
     width: '65%',
     height: 100,
     alignSelf: 'center',
-    backgroundColor: t.colores.blanco,
+    backgroundColor: t.oscuro ? t.colores.blanco : 'transparent',
     borderRadius: radios.base,
     marginBottom: espaciado.sm,
   },
   titulo: {
     fontFamily: t.tipografia.familia.titulo,
     fontSize: t.tipografia.tamano.xl,
-    // Igual que en la pantalla de acceso: el título va sobre el fondo de la
-    // marca, así que en el tema oscuro tiene que darse vuelta.
-    color: t.oscuro ? t.colores.blanco : t.colores.negro,
+    // Tinta sobre el lienzo claro (igual que en la pantalla de acceso).
+    color: t.colores.tinta,
     textAlign: 'center',
     letterSpacing: 0.5,
   },
@@ -186,7 +186,7 @@ const usarEstilos = hojaDeTema((t) => ({
   pie: {
     fontFamily: t.tipografia.familia.liviana,
     fontSize: t.tipografia.tamano.micro,
-    color: 'rgba(255,255,255,0.75)',
+    color: t.colores.tintaTenue,
     textAlign: 'center',
     marginTop: espaciado.md,
   },

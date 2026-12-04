@@ -50,7 +50,7 @@ export function Etiqueta({
   centrada = false,
 }: {
   children: ReactNode
-  /** Cuando la etiqueta va sobre el fondo rojo (pantalla de login). */
+  /** Cuando la etiqueta va sobre el lienzo, no sobre una tarjeta (login/clave). */
   sobreRojo?: boolean
   obligatorio?: boolean
   /** Para los selectores que encabezan una pantalla, como el PERIODO. */
@@ -924,12 +924,9 @@ const usarEstilos = hojaDeTema((t) => ({
   },
   etiquetaCentrada: { textAlign: 'center' },
   etiquetaSobreRojo: {
-    color: t.colores.blanco,
+    color: t.colores.tinta,
     fontSize: t.tipografia.tamano.xl,
     fontFamily: t.tipografia.familia.fuerte,
-    textShadowColor: 'rgba(0,0,0,0.35)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
   },
   asterisco: {
     color: t.colores.rojoAccion,
@@ -1009,7 +1006,7 @@ const usarEstilos = hojaDeTema((t) => ({
     color: t.colores.tintaSuave,
   },
   ayudaSobreRojo: {
-    color: 'rgba(255,255,255,0.85)',
+    color: t.colores.tintaSuave,
   },
 
   errorCaja: {

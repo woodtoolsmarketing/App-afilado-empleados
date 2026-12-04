@@ -425,34 +425,25 @@ const usarEstilos = hojaDeTema((t) => ({
     paddingBottom: espaciado.xxl,
     gap: espaciado.base,
   },
+  // El logo es negro-sobre-claro: flota en el lienzo claro, y lleva chapa
+  // blanca sólo en el tema oscuro para no perderse sobre el casi-negro.
   logo: {
     width: '65%',
     height: 110,
     alignSelf: 'center',
-    backgroundColor: t.colores.blanco,
+    backgroundColor: t.oscuro ? t.colores.blanco : 'transparent',
     borderRadius: radios.base,
     marginBottom: espaciado.sm,
   },
   titulo: {
     fontFamily: t.tipografia.familia.titulo,
     fontSize: t.tipografia.tamano.display,
-    /*
-     * Negro sobre el rojo de la marca, blanco sobre el fondo oscuro.
-     *
-     * El título va sobre el fondo de la pantalla, no sobre el panel. En el
-     * tema claro ese fondo es el rojo #B30F0F y el negro se recorta contra él;
-     * en el oscuro el fondo es casi negro y el título se volvía una mancha con
-     * el halo blanco alrededor y ninguna letra adentro.
-     */
-    color: t.oscuro ? t.colores.blanco : t.colores.negro,
+    // Tinta sobre el lienzo (clara u oscura según el tema): el título va sobre
+    // el fondo de la pantalla, que ahora es claro, no el rojo de antes.
+    color: t.colores.tinta,
     textAlign: 'center',
     letterSpacing: 0.5,
     marginBottom: espaciado.sm,
-    // El halo blanco existe para despegar el negro del rojo. Con la letra ya
-    // blanca no separa nada: sería un blanco alrededor de un blanco.
-    textShadowColor: t.oscuro ? 'transparent' : 'rgba(255,255,255,0.35)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 12,
   },
   verContrasena: {
     fontSize: 20,
@@ -464,7 +455,7 @@ const usarEstilos = hojaDeTema((t) => ({
   olvideTexto: {
     fontFamily: t.tipografia.familia.cuerpo,
     fontSize: t.tipografia.tamano.sm,
-    color: t.colores.blanco,
+    color: t.colores.azul,
     textDecorationLine: 'underline',
   },
   boton: {
@@ -478,7 +469,7 @@ const usarEstilos = hojaDeTema((t) => ({
   pie: {
     fontFamily: t.tipografia.familia.liviana,
     fontSize: t.tipografia.tamano.micro,
-    color: 'rgba(255,255,255,0.75)',
+    color: t.colores.tintaTenue,
     textAlign: 'center',
     marginTop: espaciado.lg,
   },
