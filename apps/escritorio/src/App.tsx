@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { ClaveFuncionPanel, RolUsuario } from '@woodtools/compartido'
 
 import { supabase } from './nucleo/supabase'
+import { Icono, type NombreIcono } from './componentes/Iconos'
 import { SelectorImpresora } from './componentes/SelectorImpresora'
 import { ProveedorAgenteImpresion } from './nucleo/agenteImpresion'
 import { usarAvisoDeEscritorio } from './nucleo/avisoEscritorio'
@@ -54,7 +55,7 @@ export function App() {
   if (sesion.cargando) {
     return (
       <div className="ingreso">
-        <div style={{ color: '#fff', fontWeight: 700 }}>Cargando…</div>
+        <div style={{ color: 'var(--tinta)', fontWeight: 700 }}>Cargando…</div>
       </div>
     )
   }
@@ -367,36 +368,36 @@ function BarraLateral({
   // esconde si el rol no lo tiene habilitado (admin ve todo).
   const enlaces: Array<{
     a: string
-    icono: string
+    icono: NombreIcono
     texto: string
     globo?: number
     permiso?: ClaveFuncionPanel
     soloAdmin?: boolean
     solo27o12?: boolean
   }> = [
-    { a: '/', icono: '▦', texto: 'Tablero' },
-    { a: '/ventas/datos-tecnicos', icono: '🧰', texto: 'Cargar datos técnicos', permiso: 'panel_ventas_datos_tecnicos' },
-    { a: '/ventas/reporte-tecnico', icono: '📋', texto: 'Reporte técnico', permiso: 'panel_ventas_reporte_tecnico' },
-    { a: '/ventas/cotizacion', icono: '🧮', texto: 'Cotización', permiso: 'panel_ventas_cotizaciones' },
-    { a: '/mapa', icono: '◉', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
-    { a: '/estado-seguimiento', icono: '📡', texto: 'Estado de geolocalización', solo27o12: true },
-    { a: '/clientes-mapa', icono: '🗺', texto: 'Mapa', permiso: 'panel_mapa_clientes' },
-    { a: '/notas', icono: '🧾', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
-    { a: '/cola-impresion', icono: '🖨', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
-    { a: '/roles', icono: '▤', texto: 'Roles de visita', permiso: 'panel_roles_visita' },
-    { a: '/cobranzas', icono: '💵', texto: 'Cobranzas de los vendedores', permiso: 'panel_cobranzas' },
-    { a: '/rol-maestro', icono: '🗓', texto: 'Rol maestro', permiso: 'panel_rol_maestro' },
-    { a: '/clientes', icono: '☰', texto: 'Clientes', permiso: 'panel_clientes' },
-    { a: '/permisos-edicion', icono: '🔑', texto: 'Ediciones de clientes', globo: edicionesPend, soloAdmin: true },
-    { a: '/clientes-a-confirmar', icono: '🆕', texto: 'Clientes a confirmar', globo: clientesAConfirmar, permiso: 'panel_clientes_a_confirmar' },
-    { a: '/modificaciones', icono: '✎', texto: 'Modificaciones', permiso: 'panel_modificaciones' },
-    { a: '/cambios-direccion', icono: '📍', texto: 'Cambios de dirección', globo: cambiosDir, permiso: 'panel_cambios_direccion' },
-    { a: '/lugares-entrega', icono: '📦', texto: 'Lugares de entrega a cargar', globo: lugaresCrudo, permiso: 'panel_lugares_entrega_cargar' },
-    { a: '/usuarios', icono: '◍', texto: 'Usuarios', globo: pendientes, permiso: 'panel_usuarios' },
-    { a: '/permisos', icono: '🔒', texto: 'Permisos', soloAdmin: true },
-    { a: '/a-confirmar', icono: '⚠', texto: 'A confirmar', globo: aConfirmar, permiso: 'panel_articulos_confirmar' },
-    { a: '/problemas', icono: '🛠', texto: 'Problemas', globo: problemas, permiso: 'panel_problemas' },
-    { a: '/actualizaciones', icono: '⭮', texto: 'Actualizaciones', permiso: 'panel_actualizaciones' },
+    { a: '/', icono: 'tablero', texto: 'Tablero' },
+    { a: '/ventas/datos-tecnicos', icono: 'datos-tecnicos', texto: 'Cargar datos técnicos', permiso: 'panel_ventas_datos_tecnicos' },
+    { a: '/ventas/reporte-tecnico', icono: 'reporte-tecnico', texto: 'Reporte técnico', permiso: 'panel_ventas_reporte_tecnico' },
+    { a: '/ventas/cotizacion', icono: 'cotizacion', texto: 'Cotización', permiso: 'panel_ventas_cotizaciones' },
+    { a: '/mapa', icono: 'navegacion', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
+    { a: '/estado-seguimiento', icono: 'seguimiento', texto: 'Estado de geolocalización', solo27o12: true },
+    { a: '/clientes-mapa', icono: 'mapa', texto: 'Mapa', permiso: 'panel_mapa_clientes' },
+    { a: '/notas', icono: 'notas', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
+    { a: '/cola-impresion', icono: 'cola-impresion', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
+    { a: '/roles', icono: 'roles-visita', texto: 'Roles de visita', permiso: 'panel_roles_visita' },
+    { a: '/cobranzas', icono: 'cobranzas', texto: 'Cobranzas de los vendedores', permiso: 'panel_cobranzas' },
+    { a: '/rol-maestro', icono: 'rol-maestro', texto: 'Rol maestro', permiso: 'panel_rol_maestro' },
+    { a: '/clientes', icono: 'clientes', texto: 'Clientes', permiso: 'panel_clientes' },
+    { a: '/permisos-edicion', icono: 'ediciones', texto: 'Ediciones de clientes', globo: edicionesPend, soloAdmin: true },
+    { a: '/clientes-a-confirmar', icono: 'clientes-nuevos', texto: 'Clientes a confirmar', globo: clientesAConfirmar, permiso: 'panel_clientes_a_confirmar' },
+    { a: '/modificaciones', icono: 'modificaciones', texto: 'Modificaciones', permiso: 'panel_modificaciones' },
+    { a: '/cambios-direccion', icono: 'cambios-direccion', texto: 'Cambios de dirección', globo: cambiosDir, permiso: 'panel_cambios_direccion' },
+    { a: '/lugares-entrega', icono: 'lugares-entrega', texto: 'Lugares de entrega a cargar', globo: lugaresCrudo, permiso: 'panel_lugares_entrega_cargar' },
+    { a: '/usuarios', icono: 'usuarios', texto: 'Usuarios', globo: pendientes, permiso: 'panel_usuarios' },
+    { a: '/permisos', icono: 'permisos', texto: 'Permisos', soloAdmin: true },
+    { a: '/a-confirmar', icono: 'a-confirmar', texto: 'A confirmar', globo: aConfirmar, permiso: 'panel_articulos_confirmar' },
+    { a: '/problemas', icono: 'problemas', texto: 'Problemas', globo: problemas, permiso: 'panel_problemas' },
+    { a: '/actualizaciones', icono: 'actualizaciones', texto: 'Actualizaciones', permiso: 'panel_actualizaciones' },
   ]
 
   const visibles = enlaces.filter((e) =>
@@ -429,7 +430,9 @@ function BarraLateral({
             end={e.a === '/'}
             className={({ isActive }) => `enlace-lateral${isActive ? ' activo' : ''}`}
           >
-            <span aria-hidden>{e.icono}</span>
+            <span className="enlace-lateral-icono">
+              <Icono nombre={e.icono} tamano={19} />
+            </span>
             {e.texto}
             {e.globo ? <span className="globo">{e.globo}</span> : null}
           </NavLink>
@@ -443,7 +446,7 @@ function BarraLateral({
           <span style={{ textTransform: 'capitalize' }}>{rol}</span>
         </div>
         <button className="chico boton-salir" onClick={alSalir}>
-          <span aria-hidden>⏻</span> Cerrar sesión
+          <Icono nombre="salir" tamano={16} /> Cerrar sesión
         </button>
       </div>
     </nav>
