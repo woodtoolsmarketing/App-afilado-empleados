@@ -43,6 +43,8 @@ export type Herramienta =
   | 'sierra_sin_fin'
   | 'mecha'
   | 'cuchilla'
+  | 'inserto'
+  | 'diamante'
 
 export const ETIQUETA_HERRAMIENTA: Record<Herramienta, string> = {
   sierra: 'SIERRAS',
@@ -52,6 +54,8 @@ export const ETIQUETA_HERRAMIENTA: Record<Herramienta, string> = {
   sierra_sin_fin: 'SIERRA SIN FIN',
   mecha: 'MECHAS',
   cuchilla: 'CUCHILLAS',
+  inserto: 'INSERTOS',
+  diamante: 'DIAMANTE',
 }
 
 /** Singular, para los rótulos "CANTIDAD DE [HERRAMIENTA]". */
@@ -63,6 +67,8 @@ export const SINGULAR_HERRAMIENTA: Record<Herramienta, string> = {
   sierra_sin_fin: 'SIERRAS',
   mecha: 'MECHAS',
   cuchilla: 'CUCHILLAS',
+  inserto: 'INSERTOS',
+  diamante: 'DIAMANTE',
 }
 
 /**
@@ -80,6 +86,8 @@ export const SUMAR_OTRA: Record<Herramienta, string> = {
   sierra_sin_fin: 'SUMAR OTRA SIERRA SIN FIN',
   mecha: 'SUMAR OTRA MECHA',
   cuchilla: 'SUMAR OTRA CUCHILLA',
+  inserto: 'SUMAR OTRO INSERTO',
+  diamante: 'SUMAR OTRA DE DIAMANTE',
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -150,6 +158,8 @@ export const DESCRIPCION_SERVICIO: Record<Herramienta, string> = {
   sierra_sin_fin: 'SSF',
   mecha: 'Mecha',
   cuchilla: 'Cuchilla',
+  inserto: 'Inserto',
+  diamante: 'Diamante',
 }
 
 /** Lo mismo, para cuando se vende: la herramienta sale nueva. */
@@ -161,6 +171,8 @@ export const DESCRIPCION_VENTA: Record<Herramienta, string> = {
   sierra_sin_fin: 'SSF nueva',
   mecha: 'Mecha nueva',
   cuchilla: 'Cuchilla nueva',
+  inserto: 'Inserto nuevo',
+  diamante: 'Diamante nuevo',
 }
 
 /**
@@ -278,6 +290,14 @@ export const FAMILIA_CATALOGO: Record<Herramienta, string> = {
   sierra_sin_fin: 'sierra_sin_fin',
   mecha: 'mecha',
   cuchilla: 'cuchilla',
+  // El inserto se afila a cotización: no hay familia de servicio, nunca matchea
+  // un código (no hay es_servicio en 'inserto'). Queda por cubrir el tipo.
+  inserto: 'inserto',
+  // El afilado de diamante se cobra por diente contra la lista de la propia
+  // familia 'diamante' (rubro 210, sub-rubros 220/225, en dólares). Hasta que
+  // esos cómputos entren al catálogo como es_servicio, no matchea y el precio
+  // va a mano.
+  diamante: 'diamante',
 }
 
 /**
@@ -300,15 +320,19 @@ export const FAMILIA_PRODUCTO: Record<Herramienta, string> = {
   sierra_sin_fin: 'sierra_sin_fin',
   mecha: 'mecha',
   cuchilla: 'cuchilla',
+  // El inserto se vende por su propia familia: los códigos CG, reclasificados
+  // de 'cabezal' a 'inserto' para que salgan aparte de las cabezas.
+  inserto: 'inserto',
+  diamante: 'diamante',
 }
 
 /** Qué herramientas se ofrecen según el servicio elegido. */
 export const HERRAMIENTAS_POR_SERVICIO: Record<TipoServicio, Herramienta[]> = {
   // La venta también pide herramienta, y no por prolijidad: de ella depende en
   // qué nota de pedido cae el artículo. Ver `grupoDeFacturacion`.
-  venta: ['sierra', 'fresa', 'cabezal', 'sierra_sin_fin', 'mecha', 'cuchilla'],
-  afilado: ['sierra', 'fresa', 'cabezal', 'sierra_sin_fin', 'mecha', 'cuchilla'],
-  reparacion: ['sierra', 'fresa', 'cabezal'],
+  venta: ['sierra', 'fresa', 'cabezal', 'sierra_sin_fin', 'mecha', 'cuchilla', 'inserto', 'diamante'],
+  afilado: ['sierra', 'fresa', 'cabezal', 'sierra_sin_fin', 'mecha', 'cuchilla', 'inserto', 'diamante'],
+  reparacion: ['sierra', 'fresa', 'cabezal', 'diamante'],
   rectificado: ['sierra', 'fresa', 'cabezal'],
   // Hermanado siempre es sobre incisores: no hay nada que elegir.
   hermanado: ['incisor'],
@@ -545,6 +569,36 @@ export const CAMPOS_POR_HERRAMIENTA: Record<Herramienta, CampoItem[]> = {
     'cantidad', 'largo', 'largo_rebajado', 'ancho', 'codigos_computo',
     'descripcion', 'espesor', 'precio_total',
   ],
+  /*
+   * El INSERTO (plaquita CG) se afila A COTIZACIÓN del vendedor: no hay lista de
+   * precios por medida, así que no lleva `codigos_computo` ni `precio_por_diente`.
+   * El vendedor lo identifica y pone el precio a mano. En VENTA no usa estos
+   * campos: entra por el buscador de artículos (familia 'inserto', los códigos
+   * CG del catálogo), igual que el resto de las ventas.
+   */
+  inserto: [
+    'cantidad', 'descripcion', 'precio_total',
+  ],
+  /*
+   * El DIAMANTE va, por ahora, A COTIZACIÓN: el vendedor identifica la pieza en
+   * la descripción y pone el precio a mano, igual que el inserto. NO lleva
+   * `codigos_computo` todavía, y es a propósito: `validarItemNota` exige un
+   * código cuando el campo está (salvo rebaje/mecanizado), y en el catálogo
+   * todavía no hay cómputos de afilado de diamante —son el rubro 210, sub-rubros
+   * 220/225, en dólares, que faltan exportar de la lista—. Tampoco lleva medidas
+   * obligatorias (Ø, ancho de corte, dientes): la familia mezcla sierras
+   * circulares de diamante y mechas de diamante, y una mecha no tiene ancho de
+   * corte ni dientes, así que exigirlos bloquearía la mitad de la familia. En
+   * VENTA no usa estos campos: entra por el buscador de artículos (familia
+   * 'diamante', las 41 filas del catálogo). Cuando entren los cómputos 220/225
+   * como es_servicio, acá se le da la forma de la sierra —`diametro_exterior`,
+   * `ancho_corte`, `codigos_computo`, `precio_por_diente`— y
+   * `MEDIDA_PARA_CODIGO.diamante` pasa a 'ancho_corte': el precio por diente
+   * sale solo, sin tocar nada más.
+   */
+  diamante: [
+    'cantidad', 'descripcion', 'precio_total',
+  ],
 }
 
 /**
@@ -663,6 +717,11 @@ export const MAQUINA_SUGERIDA: Record<Herramienta, string> = {
   mecha: 'Centro de perforado',
   cuchilla: 'Cepilladora',
   sierra_sin_fin: '',
+  // El inserto va en muchas máquinas distintas (ranuradoras, machimbradoras,
+  // tupís): no hay una habitual, así que no se propone ninguna.
+  inserto: '',
+  // La S.C. de diamante corta tableros: su casa es la escuadradora.
+  diamante: 'Escuadradora',
 }
 
 /**
@@ -704,6 +763,12 @@ export const MAQUINAS_POR_HERRAMIENTA: Record<Herramienta, string[]> = {
   cuchilla: ['Cepilladora', 'Moldurera', 'Machimbradora', 'Trituradora'],
   mecha: ['Centro de perforado', 'Agujereadora múltiple', 'Barreno', 'Pantógrafo o CNC'],
   sierra_sin_fin: MAQUINAS,
+  // El inserto entra en demasiadas máquinas para filtrar con criterio: se
+  // muestran todas, como en la sierra sin fin.
+  inserto: MAQUINAS,
+  // El diamante son sierras circulares de tablero y, algunas, mechas: las
+  // máquinas de corte de panel más el perforado.
+  diamante: ['Escuadradora', 'Seccionadora', 'Panelera', 'Mesa de banco', 'Máquina múltiple', 'Centro de perforado'],
 }
 
 /**
@@ -728,6 +793,12 @@ export const MEDIDA_PARA_CODIGO: Record<Herramienta, CampoItem | null> = {
   // El largo: es lo que multiplica el precio del afilado, que se cotiza
   // por cada 100 mm. El ancho no interviene en el importe.
   cuchilla: 'largo',
+  // El inserto se cotiza a mano: no hay medida que dispare un código.
+  inserto: null,
+  // El diamante va a cotización hasta que entren los cómputos 220/225: todavía
+  // no dispara código por medida. Cuando entren pasa a 'ancho_corte' (como la
+  // sierra), junto con agregarle `codigos_computo` a sus campos.
+  diamante: null,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -3202,6 +3273,8 @@ export const EN_LA_DESCRIPCION: Record<Herramienta, string> = {
   sierra_sin_fin: 'sierras sin fin',
   mecha: 'mechas',
   cuchilla: 'cuchillas',
+  inserto: 'insertos',
+  diamante: 'herramientas de diamante',
 }
 
 /**
@@ -3219,6 +3292,8 @@ const EN_SINGULAR: Record<Herramienta, string> = {
   sierra_sin_fin: 'sierra sin fin',
   mecha: 'mecha',
   cuchilla: 'cuchilla',
+  inserto: 'inserto',
+  diamante: 'herramienta de diamante',
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
