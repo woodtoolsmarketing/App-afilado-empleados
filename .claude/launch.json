@@ -6,12 +6,6 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--workspace", "@woodtools/escritorio"],
       "port": 5183
-    },
-    {
-      "name": "panel-web",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["exec", "--workspace", "@woodtools/escritorio", "--", "vite", "--config", "vite.dev-preview.config.ts"],
-      "port": 5184
     }
   ]
 }
