@@ -201,10 +201,13 @@ function TarjetaCrudo({ fila, soloLectura }: { fila: CrudoLugarEntrega; soloLect
   const trabajando = guardar.isPending || descartar.isPending
 
   return (
-    <section className="tarjeta" style={{ borderLeft: '4px solid var(--ambar, #c98a00)' }}>
+    <section className="tarjeta">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 260 }}>
-          <h2 style={{ margin: '0 0 2px' }}>{razon}</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 2px' }}>
+            <h2 style={{ margin: 0 }}>{razon}</h2>
+            <span className="pastilla ambar">Por cargar</span>
+          </div>
           <p style={{ margin: '0 0 10px', color: 'var(--tinta-tenue)' }}>
             Código <code>{codigo}</code>
             {fila.telefono ? ` · Tel. ${fila.telefono}` : ''}

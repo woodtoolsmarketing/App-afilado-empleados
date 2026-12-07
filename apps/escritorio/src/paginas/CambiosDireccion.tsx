@@ -196,27 +196,27 @@ function TarjetaCambio({
   const nueva: [number, number] | null =
     c.lat_propuesta != null && c.lng_propuesta != null ? [c.lat_propuesta, c.lng_propuesta] : null
   const pendiente = c.estado === 'pendiente'
+  const chipEstado =
+    c.estado === 'aplicado'
+      ? { clase: 'verde', texto: 'Aplicado' }
+      : c.estado === 'rechazado'
+        ? { clase: 'gris', texto: 'Rechazado' }
+        : { clase: 'roja', texto: 'Pendiente' }
 
   return (
-    <div
-      className="tarjeta"
-      style={{
-        padding: 16,
-        borderRadius: 10,
-        // Los pendientes saltan a la vista: borde rojo a la izquierda.
-        borderLeft: pendiente ? '5px solid #B30F0F' : undefined,
-      }}
-    >
+    <div className="tarjeta" style={{ padding: 16, borderRadius: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <strong style={{ fontSize: 15 }}>
-          {c.cliente?.razon_social ?? 'Cliente'}
-          {c.cliente?.codigo ? <span style={{ color: 'var(--tinta-suave)' }}> · {c.cliente.codigo}</span> : null}
-        </strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: 15 }}>
+            {c.cliente?.razon_social ?? 'Cliente'}
+            {c.cliente?.codigo ? <span style={{ color: 'var(--tinta-suave)' }}> · {c.cliente.codigo}</span> : null}
+          </strong>
+          <span className={`pastilla ${chipEstado.clase}`}>{chipEstado.texto}</span>
+        </div>
         <span style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>
           {c.vendedor?.nombre_completo ?? 'Vendedor'}
           {c.vendedor?.codigo_vendedor ? ` (#${c.vendedor.codigo_vendedor})` : ''} ·{' '}
           {new Date(c.creado_en).toLocaleString('es-AR')}
-          {!pendiente ? ` · ${c.estado.toUpperCase()}` : ''}
         </span>
       </div>
 
@@ -554,13 +554,16 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
               <div
                 key={u.id}
                 className="tarjeta"
-                style={{ padding: 12, borderRadius: 8, borderLeft: '5px solid #2E7D32' }}
+                style={{ padding: 12, borderRadius: 8 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                  <strong>
-                    {u.cliente?.razon_social ?? 'Cliente'}
-                    {u.cliente?.codigo ? <span style={{ color: 'var(--tinta-suave)' }}> · {u.cliente.codigo}</span> : null}
-                  </strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong>
+                      {u.cliente?.razon_social ?? 'Cliente'}
+                      {u.cliente?.codigo ? <span style={{ color: 'var(--tinta-suave)' }}> · {u.cliente.codigo}</span> : null}
+                    </strong>
+                    <span className="pastilla verde">Cargada</span>
+                  </div>
                   <span style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>
                     {u.vendedor?.nombre_completo ?? 'Vendedor'}
                     {u.vendedor?.codigo_vendedor ? ` (#${u.vendedor.codigo_vendedor})` : ''} ·{' '}

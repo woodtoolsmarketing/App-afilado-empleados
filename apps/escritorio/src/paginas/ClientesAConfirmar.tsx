@@ -334,11 +334,14 @@ function TarjetaProvisorio({
   }
 
   return (
-    <section className="tarjeta" style={{ borderLeft: '4px solid var(--ambar, #c98a00)' }}>
+    <section className="tarjeta">
       <div className="confirmar-grilla">
         {/* ── Datos que cargó el vendedor ──────────────────────────────────── */}
         <div>
-          <h2 style={{ margin: '0 0 2px' }}>{cliente.razon_social}</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 2px' }}>
+            <h2 style={{ margin: 0 }}>{cliente.razon_social}</h2>
+            <span className="pastilla ambar">A confirmar</span>
+          </div>
           {cliente.nombre_fantasia && (
             <p style={{ margin: '0 0 10px', color: 'var(--tinta-tenue)' }}>
               {cliente.nombre_fantasia}

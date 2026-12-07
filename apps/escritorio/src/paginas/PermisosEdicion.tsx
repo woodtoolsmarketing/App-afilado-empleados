@@ -128,24 +128,28 @@ export function PaginaPermisosEdicion() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {pedidos.map((p) => {
             const pendiente = p.estado === 'pendiente'
+            const chipEstado =
+              p.estado === 'aprobado'
+                ? { clase: 'verde', texto: 'Aprobado' }
+                : p.estado === 'usado'
+                  ? { clase: 'gris', texto: 'Usado' }
+                  : p.estado === 'rechazado'
+                    ? { clase: 'gris', texto: 'Rechazado' }
+                    : p.estado === 'vencido'
+                      ? { clase: 'gris', texto: 'Vencido' }
+                      : { clase: 'roja', texto: 'Pendiente' }
             return (
-              <div
-                key={p.id}
-                className="tarjeta"
-                style={{
-                  padding: 16,
-                  borderRadius: 10,
-                  borderLeft: pendiente ? '5px solid #B30F0F' : undefined,
-                }}
-              >
+              <div key={p.id} className="tarjeta" style={{ padding: 16, borderRadius: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                  <strong style={{ fontSize: 15 }}>
-                    {p.cliente?.razon_social ?? 'Cliente'}
-                    {p.cliente?.codigo ? <span style={{ color: 'var(--tinta-suave)' }}> · {p.cliente.codigo}</span> : null}
-                  </strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 15 }}>
+                      {p.cliente?.razon_social ?? 'Cliente'}
+                      {p.cliente?.codigo ? <span style={{ color: 'var(--tinta-suave)' }}> · {p.cliente.codigo}</span> : null}
+                    </strong>
+                    <span className={`pastilla ${chipEstado.clase}`}>{chipEstado.texto}</span>
+                  </div>
                   <span style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>
                     {p.solicitante?.nombre_completo ?? 'Administración'} · {cuando(p.creado_en)}
-                    {!pendiente ? ` · ${p.estado.toUpperCase()}` : ''}
                   </span>
                 </div>
 
