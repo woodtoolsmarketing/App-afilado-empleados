@@ -20,6 +20,7 @@ import {
   LISTA_SUELTA,
   type ArticuloCatalogo,
 } from '../../servicios/notasPedido'
+import { Icono } from '../Iconos'
 import { Aviso, Campo, MensajeError, Pastilla } from './Controles'
 
 /**
@@ -58,8 +59,8 @@ export function BuscadorArticulo({
         {abierto
           ? '▲  Cerrar la lista'
           : item.codigo_herramienta
-            ? '🔎  Cambiar el artículo'
-            : '🔎  Buscar el artículo en la lista'}
+            ? <><Icono nombre="buscar" tamano={16} />{'  Cambiar el artículo'}</>
+            : <><Icono nombre="buscar" tamano={16} />{'  Buscar el artículo en la lista'}</>}
       </button>
       <MensajeError>{error}</MensajeError>
 

@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react'
 
 import { supabase } from '../nucleo/supabase'
 import { obtenerImpresoraDeUsuario } from '../nucleo/impresora'
+import { Icono } from '../componentes/Iconos'
 
 /**
  * Cobranzas de los vendedores.
@@ -406,7 +407,7 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
               disabled={exportando || cobranzasMoneda.length === 0}
               onClick={() => void descargar()}
             >
-              {exportando ? 'Generando…' : '⬇ Descargar Excel'}
+              {exportando ? 'Generando…' : <><Icono nombre="descargar" tamano={16} /> Descargar Excel</>}
             </button>
           )}
         </div>
@@ -565,7 +566,7 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                               })
                             }
                           >
-                            {imprimir.isPending ? 'Imprimiendo…' : '🖨 Imprimir planillas'}
+                            {imprimir.isPending ? 'Imprimiendo…' : <><Icono nombre="imprimir" tamano={16} /> Imprimir planillas</>}
                           </button>
                         ) : null}
                       </div>

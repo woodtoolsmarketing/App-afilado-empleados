@@ -8,6 +8,7 @@ import {
   ubicacionComoDireccion,
   type SugerenciaDireccion,
 } from '../servicios/geocodificar'
+import { Icono } from './Iconos'
 
 /**
  * Una dirección que se está cargando/editando en el panel, con su punto en el
@@ -249,7 +250,7 @@ export function EditorDireccion({
 
       <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
         <button type="button" onClick={usarMiUbicacion} disabled={buscando}>
-          📍 Usar mi ubicación actual
+          <Icono nombre="cambios-direccion" tamano={16} /> Usar mi ubicación actual
         </button>
         <span style={{ fontSize: 13, color: 'var(--tinta-suave, #888)', alignSelf: 'center' }}>
           o hacé clic en el mapa / arrastrá el pin

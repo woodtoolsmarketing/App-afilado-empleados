@@ -15,6 +15,7 @@ import {
   type FichaConRelaciones,
 } from '../servicios/fichasTecnicas'
 import { eliminarCotizacion, listarCotizacionesSueltas, type CotizacionSuelta } from '../servicios/cotizaciones'
+import { Icono } from '../componentes/Iconos'
 
 type Filtro = 'todas' | 'mias'
 type Estado = 'pendiente' | 'concretada' | 'no_concretada'
@@ -203,7 +204,7 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                           if (confirm(`¿Eliminar la ficha técnica de ${f.cliente_nombre}?`)) borrarFicha.mutate(f.id)
                         }}
                       >
-                        🗑
+                        <Icono nombre="papelera" tamano={16} />
                       </button>
                     </td>
                   </tr>
@@ -266,7 +267,7 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                           if (confirm('¿Eliminar esta cotización?')) borrarCot.mutate(c.id)
                         }}
                       >
-                        🗑
+                        <Icono nombre="papelera" tamano={16} />
                       </button>
                     </td>
                   </tr>
@@ -372,7 +373,7 @@ function DetalleFicha({
         </h2>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="chico peligro" disabled={borrando} onClick={alBorrar}>
-            🗑 Eliminar
+            <Icono nombre="papelera" tamano={16} /> Eliminar
           </button>
           <button className="chico" onClick={alCerrar}>
             Cerrar

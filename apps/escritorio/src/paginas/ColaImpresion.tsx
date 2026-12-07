@@ -2,6 +2,7 @@ import { numeroDeNotaImpreso } from '@woodtools/compartido'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { Icono } from '../componentes/Iconos'
 import { supabase } from '../nucleo/supabase'
 import { obtenerImpresora } from '../nucleo/impresora'
 import { usarAgenteDeImpresion } from '../nucleo/agenteImpresion'
@@ -330,7 +331,7 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
                       disabled={soloLectura || reintentar.isPending}
                       onClick={() => reintentar.mutate(o.id)}
                     >
-                      ↻ Reintentar
+                      <Icono nombre="reintentar" tamano={16} /> Reintentar
                     </button>
                   </td>
                 </tr>

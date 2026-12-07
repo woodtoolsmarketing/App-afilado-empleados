@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { MapContainer, Marker, TileLayer, Tooltip } from 'react-leaflet'
 
 import { EditorDireccion, type DireccionEditable } from '../componentes/EditorDireccion'
+import { Icono } from '../componentes/Iconos'
 import { filtrarPorPalabras } from '../nucleo/buscarClientes'
 import { supabase } from '../nucleo/supabase'
 
@@ -189,7 +190,7 @@ export function PaginaClientes({ rol, esAdmin }: { rol: RolUsuario; esAdmin: boo
           </p>
         </div>
         <button className="primario" disabled={soloLectura} onClick={() => setEditando('nuevo')}>
-          + Nuevo cliente
+          <Icono nombre="agregar" tamano={16} /> Nuevo cliente
         </button>
       </header>
 
@@ -729,7 +730,7 @@ function FormularioCliente({
           />
         ))}
         <button type="button" onClick={agregarEntrega}>
-          ➕ Agregar lugar de entrega
+          <Icono nombre="agregar" tamano={16} /> Agregar lugar de entrega
         </button>
 
         <div className="campo">

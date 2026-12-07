@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
 import { supabase } from '../nucleo/supabase'
+import { Icono } from '../componentes/Iconos'
 
 /**
  * Los problemas que reportan los vendedores desde la app.
@@ -252,7 +253,7 @@ export function PaginaProblemas({ soloLectura }: { soloLectura: boolean }) {
 
               {r.transcripcion_audio && (
                 <div style={{ fontSize: 13, background: 'rgba(0,0,0,0.04)', borderRadius: 8, padding: '8px 10px' }}>
-                  <strong>🎤 Lo que dijo (audio):</strong>{' '}
+                  <strong><Icono nombre="microfono" tamano={14} /> Lo que dijo (audio):</strong>{' '}
                   <span style={{ whiteSpace: 'pre-wrap' }}>{r.transcripcion_audio}</span>
                 </div>
               )}
@@ -276,7 +277,7 @@ export function PaginaProblemas({ soloLectura }: { soloLectura: boolean }) {
                     >
                       {retranscribir.isPending && retranscribir.variables?.id === r.id
                         ? 'Transcribiendo…'
-                        : '🎤 Transcribir de nuevo'}
+                        : <><Icono nombre="microfono" tamano={16} /> Transcribir de nuevo</>}
                     </button>
                   </div>
                 )}

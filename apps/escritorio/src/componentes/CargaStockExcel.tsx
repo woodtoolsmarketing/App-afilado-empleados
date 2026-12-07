@@ -3,6 +3,7 @@ import { type ChangeEvent, type CSSProperties, useRef, useState } from 'react'
 
 import { fijarStockMasivo, type ReporteCargaStock } from '../servicios/stock'
 import { parsearStockGestion, type ResumenParseo } from '../servicios/stockExcel'
+import { Icono } from './Iconos'
 
 /**
  * Carga masiva de stock desde el Excel de "Existencias por Depósito" del Gestión.
@@ -80,7 +81,7 @@ export function CargaStockExcel({ onAplicado }: { onAplicado: (r: ReporteCargaSt
         disabled={estado.fase === 'parseando'}
         onClick={() => inputRef.current?.click()}
       >
-        {estado.fase === 'parseando' ? 'Leyendo…' : '📥 Subir Excel del Gestión'}
+        {estado.fase === 'parseando' ? 'Leyendo…' : <><Icono nombre="descargar" tamano={16} /> Subir Excel del Gestión</>}
       </button>
 
       {error && (

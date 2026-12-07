@@ -14,6 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
+import { Icono } from '../componentes/Iconos'
 import { usarConsola } from '../nucleo/consola'
 import { obtenerImpresoraDeUsuario } from '../nucleo/impresora'
 import { supabase } from '../nucleo/supabase'
@@ -570,7 +571,7 @@ export function PaginaNotasPedido({
                         >
                           {imprimir.isPending && imprimir.variables?.id === n.id
                             ? 'Imprimiendo…'
-                            : '🖨 Imprimir'}
+                            : <><Icono nombre="imprimir" tamano={16} /> Imprimir</>}
                         </button>
                       ) : null}
                       {/* Forzar impreso / sin imprimir: admin-only. Para cuando la

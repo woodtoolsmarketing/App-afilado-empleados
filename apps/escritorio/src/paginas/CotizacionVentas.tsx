@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { Icono } from '../componentes/Iconos'
 import { AUTOCOMPLETAR_JS } from '../cotizacion/autocompletar-cotizacion'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
 import { supabase } from '../nucleo/supabase'
@@ -231,7 +232,7 @@ export function PaginaCotizacionVentas() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="chico" onClick={() => navegar('/ventas/datos-tecnicos')}>
-            🧰 Ficha técnica
+            <Icono nombre="datos-tecnicos" tamano={16} /> Ficha técnica
           </button>
           <button className="chico" onClick={() => navegar(-1)}>
             Volver
@@ -327,13 +328,13 @@ function AccionesPdf({
       <strong>Cotización lista.</strong> Mandala por mail (desde ventas@) o descargala.
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         <button className="primario" onClick={mandarPorMail}>
-          ✉ Mandar por mail (Outlook)
+          <Icono nombre="mail" tamano={16} /> Mandar por mail (Outlook)
         </button>
         <button className="chico" onClick={descargar}>
-          💾 Descargar PDF
+          <Icono nombre="descargar" tamano={16} /> Descargar PDF
         </button>
         <button className="chico" onClick={() => window.open('https://web.whatsapp.com/', '_blank')}>
-          📲 WhatsApp Web
+          <Icono nombre="whatsapp" tamano={16} /> WhatsApp Web
         </button>
         <button className="chico" onClick={alCerrar}>
           Listo

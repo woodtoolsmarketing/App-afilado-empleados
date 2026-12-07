@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 
 import { supabase } from '../nucleo/supabase'
 import { EditorDireccion, type DireccionEditable } from '../componentes/EditorDireccion'
+import { Icono } from '../componentes/Iconos'
 
 /**
  * "Lugares de entrega a cargar"
@@ -263,7 +264,7 @@ function TarjetaCrudo({ fila, soloLectura }: { fila: CrudoLugarEntrega; soloLect
                 setError(null)
               }}
             >
-              📍 Cargar ubicación
+              <Icono nombre="cambios-direccion" tamano={16} /> Cargar ubicación
             </button>
           ) : (
             <button className="chico" disabled={trabajando} onClick={() => setAbierto(false)}>
@@ -298,7 +299,7 @@ function TarjetaCrudo({ fila, soloLectura }: { fila: CrudoLugarEntrega; soloLect
                 setError(null)
               }}
             >
-              🗑 No es una dirección — descartar
+              <Icono nombre="papelera" tamano={14} /> No es una dirección — descartar
             </button>
           )}
 

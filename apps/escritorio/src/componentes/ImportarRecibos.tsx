@@ -7,6 +7,7 @@ import {
 } from '@woodtools/compartido'
 
 import { crearRecibo, leerReciboPdf } from '../servicios/recibosInternos'
+import { Icono } from './Iconos'
 
 /**
  * Importar recibos internos desde el PDF (o una foto).
@@ -210,7 +211,7 @@ export function ImportarRecibos({ onImportado }: { onImportado: (n: number) => v
         onChange={alElegir}
       />
       <button className="chico" onClick={() => inputRef.current?.click()}>
-        📄 Importar desde PDF
+        <Icono nombre="recibos" tamano={16} /> Importar desde PDF
       </button>
 
       {abierto && (

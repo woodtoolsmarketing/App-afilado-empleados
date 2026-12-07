@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { MOTIVOS_DE_PROBLEMA_PANEL, MOTIVO_OTRO } from '@woodtools/compartido'
 
 import { supabase } from '../nucleo/supabase'
+import { Icono } from './Iconos'
 
 /**
  * Reportar un problema DESDE EL PANEL.
@@ -104,7 +105,7 @@ export function ReportarProblema() {
   return (
     <>
       <button className="chico" style={{ width: '100%' }} onClick={abrir}>
-        🛠 Reportar un problema
+        <Icono nombre="problemas" tamano={16} /> Reportar un problema
       </button>
 
       {abierto && (

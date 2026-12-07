@@ -10,6 +10,7 @@ import ExcelJS from 'exceljs'
 import { useMemo, useState } from 'react'
 
 import { supabase } from '../nucleo/supabase'
+import { Icono } from '../componentes/Iconos'
 
 /**
  * Reporte y MAPA DE CALOR de tiempos de uso.
@@ -433,7 +434,7 @@ export function PaginaReporteTiempos() {
             disabled={exportando || !(filas?.length)}
             onClick={() => void descargar()}
           >
-            {exportando ? 'Generando…' : '⬇ Excel'}
+            {exportando ? 'Generando…' : <><Icono nombre="descargar" tamano={16} /> Excel</>}
           </button>
         </div>
       </header>

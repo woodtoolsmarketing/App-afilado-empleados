@@ -5,6 +5,7 @@ import L from 'leaflet'
 import { useEffect, useState } from 'react'
 import { MapContainer, Marker, TileLayer, Tooltip, useMap } from 'react-leaflet'
 
+import { Icono } from '../componentes/Iconos'
 import { supabase } from '../nucleo/supabase'
 import { ubicacionComoDireccion } from '../servicios/geocodificar'
 
@@ -249,7 +250,7 @@ function TarjetaCambio({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: '#B30F0F' }}>
-            📍 {pendiente ? 'Dirección nueva propuesta' : 'Dirección propuesta'}
+            <Icono nombre="cambios-direccion" tamano={14} /> {pendiente ? 'Dirección nueva propuesta' : 'Dirección propuesta'}
           </div>
           <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>{resuelta ?? c.direccion_propuesta}</div>
           {resuelta ? (
@@ -501,7 +502,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
             onClick={exportarExcel}
             title="Baja una planilla de los cambios PENDIENTES: cliente, código, dirección anterior y nueva"
           >
-            {exportando ? 'Exportando…' : '⬇ Exportar pendientes'}
+            {exportando ? 'Exportando…' : <><Icono nombre="descargar" tamano={16} /> Exportar pendientes</>}
           </button>
         </div>
       </header>
@@ -543,7 +544,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
       */}
       {ubicaciones && ubicaciones.length > 0 ? (
         <section style={{ marginTop: 32 }}>
-          <h2 style={{ marginBottom: 4 }}>📍 Ubicaciones nuevas cargadas por vendedores</h2>
+          <h2 style={{ marginBottom: 4 }}><Icono nombre="cambios-direccion" tamano={20} /> Ubicaciones nuevas cargadas por vendedores</h2>
           <p style={{ fontSize: 13, color: 'var(--tinta-suave)', marginTop: 0 }}>
             Clientes que estaban sin mapa y un vendedor ubicó desde la calle (últimos 15 días). Ya
             quedaron cargadas: es solo para que te enteres, no hay que aprobar nada.
@@ -566,7 +567,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
                     {new Date(u.creado_en).toLocaleString('es-AR')}
                   </span>
                 </div>
-                <div style={{ marginTop: 6, fontSize: 14 }}>📍 {u.direccion_propuesta}</div>
+                <div style={{ marginTop: 6, fontSize: 14 }}><Icono nombre="cambios-direccion" tamano={16} /> {u.direccion_propuesta}</div>
               </div>
             ))}
           </div>
