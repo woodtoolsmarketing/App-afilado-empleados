@@ -6,6 +6,7 @@ import { supabase } from '../nucleo/supabase'
 import { obtenerImpresora } from '../nucleo/impresora'
 import { usarAgenteDeImpresion } from '../nucleo/agenteImpresion'
 import { describirOrden, renderizarOrden, type OrdenImpresion } from '../servicios/renderizarOrden'
+import { Icono } from '../componentes/Iconos'
 
 /**
  * La cola de impresión de la oficina.
@@ -176,7 +177,7 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
   const conFallo = falladas ?? []
 
   return (
-    <section className="panel">
+    <section>
       <header className="encabezado-pagina">
         <h1>Cola de impresión</h1>
         <p>
@@ -201,7 +202,11 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
           {!puedeImprimir
             ? 'Abierto fuera del programa de escritorio: se ve la cola pero no imprime.'
             : agente.imprimiendo
-              ? `🖨 Imprimiendo: ${agente.imprimiendo}`
+              ? (
+                <>
+                  <Icono nombre="imprimir" tamano={16} /> Imprimiendo: {agente.imprimiendo}
+                </>
+              )
               : agente.automatico
                 ? 'En espera de pedidos…'
                 : 'Automático apagado: imprimí a mano con el botón de cada fila.'}

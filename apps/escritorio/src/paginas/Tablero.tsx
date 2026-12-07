@@ -78,7 +78,7 @@ function TableroVentas() {
       <div className="rejilla" style={{ marginBottom: 18 }}>
         <Indicador valor={c.cargadas} etiqueta="Cotizaciones cargadas" />
         <Indicador valor={c.aprobadas} etiqueta="Aprobadas" color="var(--verde-oscuro)" />
-        <Indicador valor={c.pendientes} etiqueta="Pendientes" color="var(--azul, #2563eb)" />
+        <Indicador valor={c.pendientes} etiqueta="Pendientes" color="var(--azul)" />
         <Indicador valor={c.rechazadas} etiqueta="Rechazadas" color="var(--rojo-accion)" />
       </div>
 

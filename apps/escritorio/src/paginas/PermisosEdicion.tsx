@@ -135,7 +135,7 @@ export function PaginaPermisosEdicion() {
                 style={{
                   padding: 16,
                   borderRadius: 10,
-                  borderLeft: pendiente ? '5px solid #B30F0F' : undefined,
+                  borderLeft: pendiente ? '5px solid var(--rojo)' : undefined,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

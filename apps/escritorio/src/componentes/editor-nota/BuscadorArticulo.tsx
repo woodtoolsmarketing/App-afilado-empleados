@@ -20,6 +20,7 @@ import {
   type ArticuloCatalogo,
 } from '../../servicios/notasPedido'
 import { Aviso, Campo, MensajeError, Pastilla } from './Controles'
+import { Icono } from '../Iconos'
 
 /**
  * Buscador del catálogo de precios para cotizar una venta.
@@ -54,11 +55,14 @@ export function BuscadorArticulo({
         onClick={() => setAbierto((v) => !v)}
         style={{ width: '100%', ...(error ? { borderColor: 'var(--rojo-accion)' } : {}) }}
       >
-        {abierto
-          ? '▲  Cerrar la lista'
-          : item.codigo_herramienta
-            ? '🔎  Cambiar el artículo'
-            : '🔎  Buscar el artículo en la lista'}
+        {abierto ? (
+          '▲  Cerrar la lista'
+        ) : (
+          <>
+            <Icono nombre="buscar" tamano={15} />{' '}
+            {item.codigo_herramienta ? 'Cambiar el artículo' : 'Buscar el artículo en la lista'}
+          </>
+        )}
       </button>
       <MensajeError>{error}</MensajeError>
 
@@ -262,7 +266,7 @@ function PanelBusqueda({
   return (
     <div
       style={{
-        border: '2px solid var(--negro)',
+        border: 'var(--contorno)',
         borderRadius: 'var(--radio)',
         background: 'var(--panel-claro)',
         padding: 12,
@@ -287,7 +291,7 @@ function PanelBusqueda({
       {visibles.length > 0 ? (
         <div
           style={{
-            border: '2px solid var(--negro)',
+            border: 'var(--contorno)',
             borderRadius: 'var(--radio)',
             background: 'var(--blanco)',
             maxHeight: 320,
@@ -396,7 +400,7 @@ function FilaMedida({
           {codigoCorto}
           {compacto ? <span style={{ fontWeight: 400, color: 'var(--tinta-suave)' }}>{`  ${compacto}`}</span> : null}
         </span>
-        <span style={{ fontWeight: 700, color: 'var(--verde-oscuro)' }}>
+        <span style={{ fontWeight: 700, color: 'var(--verde-texto)' }}>
           {articulo.sin_precio ? 'a confirmar' : formatearMoneda(Number(articulo.precio), moneda)}
         </span>
       </div>

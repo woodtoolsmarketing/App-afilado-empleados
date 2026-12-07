@@ -195,7 +195,7 @@ export function FormularioVenta({
 
       {esReclamo ? (
         <div className="campo">
-          <strong style={{ color: 'var(--verde-oscuro)' }}>SIN CARGO</strong>
+          <strong style={{ color: 'var(--verde-texto)' }}>SIN CARGO</strong>
           <div style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>
             El reclamo se rehace sin cobrar: el renglón va en $ 0.
           </div>
@@ -213,7 +213,7 @@ export function FormularioVenta({
           />
 
           {total > 0 && unidades > 0 ? (
-            <p style={{ fontWeight: 700, fontSize: 13, color: 'var(--verde-oscuro)', marginTop: -8 }}>
+            <p style={{ fontWeight: 700, fontSize: 13, color: 'var(--verde-texto)', marginTop: -8 }}>
               {`${unidades} × ${formatearMoneda(unitario, item.moneda)} = ${formatearMoneda(total, item.moneda)}`}
               {item.moneda === 'USD' && tipoCambio > 0 ? (
                 <span style={{ fontWeight: 400, color: 'var(--tinta-suave)' }}>

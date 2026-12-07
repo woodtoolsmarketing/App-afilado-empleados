@@ -134,7 +134,7 @@ export function ResumenFacturacion({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 6,
-                    border: `2px solid ${marcado ? 'var(--verde-oscuro)' : 'var(--panel-oscuro)'}`,
+                    border: `2px solid ${marcado ? 'var(--verde-oscuro)' : 'var(--contorno-color)'}`,
                     borderRadius: 'var(--radio)',
                     padding: '6px 10px',
                     cursor: 'pointer',
@@ -207,7 +207,7 @@ export function ResumenFacturacion({
             <div key={g.grupo} style={{ marginTop: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <strong>{ETIQUETA_GRUPO_NOTA[g.grupo]}</strong>
-                <strong style={{ color: 'var(--verde-oscuro)' }}>{formatearPesos(g.total)}</strong>
+                <strong style={{ color: 'var(--verde-texto)' }}>{formatearPesos(g.total)}</strong>
               </div>
               <div style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>
                 {g.items.length} {g.items.length === 1 ? 'renglón' : 'renglones'} ·{' '}
@@ -225,7 +225,7 @@ export function ResumenFacturacion({
       {hayDolares ? (
         <div
           style={{
-            border: '2px solid var(--negro)',
+            border: 'var(--contorno)',
             borderRadius: 'var(--radio)',
             background: 'var(--panel-claro)',
             padding: 12,
@@ -285,7 +285,7 @@ export function ResumenFacturacion({
       {/* Observaciones: una por renglón, el siguiente aparece solo. */}
       <div
         style={{
-          border: '2px solid var(--negro)',
+          border: 'var(--contorno)',
           borderRadius: 'var(--radio)',
           background: 'var(--blanco)',
           padding: 12,

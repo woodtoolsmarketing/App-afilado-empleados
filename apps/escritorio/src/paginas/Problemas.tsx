@@ -8,6 +8,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
+import { Icono } from '../componentes/Iconos'
 import { supabase } from '../nucleo/supabase'
 
 /**
@@ -237,7 +238,7 @@ export function PaginaProblemas({ soloLectura }: { soloLectura: boolean }) {
             <article key={r.id} className="tarjeta" style={{ display: 'grid', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
                 <strong>{etiquetaDelMotivo(r.motivo)}</strong>
-                <span className={`pastilla ${r.estado === 'resuelto' ? 'verde' : r.estado === 'nuevo' ? 'roja' : ''}`}>
+                <span className={`pastilla ${r.estado === 'resuelto' ? 'verde' : r.estado === 'nuevo' ? 'roja' : r.estado === 'en_revision' ? 'azul' : 'gris'}`}>
                   {ETIQUETA_ESTADO_REPORTE[r.estado]}
                 </span>
               </div>
@@ -251,8 +252,8 @@ export function PaginaProblemas({ soloLectura }: { soloLectura: boolean }) {
               {r.detalle && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{r.detalle}</p>}
 
               {r.transcripcion_audio && (
-                <div style={{ fontSize: 13, background: 'rgba(0,0,0,0.04)', borderRadius: 8, padding: '8px 10px' }}>
-                  <strong>🎤 Lo que dijo (audio):</strong>{' '}
+                <div style={{ fontSize: 13, background: 'var(--panel-claro)', borderRadius: 8, padding: '8px 10px' }}>
+                  <strong><Icono nombre="microfono" tamano={15} /> Lo que dijo (audio):</strong>{' '}
                   <span style={{ whiteSpace: 'pre-wrap' }}>{r.transcripcion_audio}</span>
                 </div>
               )}
@@ -274,9 +275,13 @@ export function PaginaProblemas({ soloLectura }: { soloLectura: boolean }) {
                         if (audio) retranscribir.mutate({ id: r.id, ruta: audio.ruta })
                       }}
                     >
-                      {retranscribir.isPending && retranscribir.variables?.id === r.id
-                        ? 'Transcribiendo…'
-                        : '🎤 Transcribir de nuevo'}
+                      {retranscribir.isPending && retranscribir.variables?.id === r.id ? (
+                        'Transcribiendo…'
+                      ) : (
+                        <>
+                          <Icono nombre="microfono" tamano={15} /> Transcribir de nuevo
+                        </>
+                      )}
                     </button>
                   </div>
                 )}
@@ -398,7 +403,7 @@ function AdjuntosDelReporte({ adjuntos }: { adjuntos: AdjuntoReporte[] }) {
                     height: 96,
                     objectFit: 'cover',
                     borderRadius: 8,
-                    border: '1px solid rgba(0,0,0,0.15)',
+                    border: '1px solid var(--borde-color)',
                   }}
                 />
               </a>

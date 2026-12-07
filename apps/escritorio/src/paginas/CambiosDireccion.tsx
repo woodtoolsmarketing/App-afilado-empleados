@@ -5,6 +5,7 @@ import L from 'leaflet'
 import { useEffect, useState } from 'react'
 import { MapContainer, Marker, TileLayer, Tooltip, useMap } from 'react-leaflet'
 
+import { Icono } from '../componentes/Iconos'
 import { supabase } from '../nucleo/supabase'
 
 /**
@@ -52,13 +53,13 @@ const SELECT =
 function pin(color: string, size: number) {
   return L.divIcon({
     className: '',
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`,
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};border:2px solid var(--blanco);transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size],
   })
 }
 const ICONO_ACTUAL = pin('#888', 16)
-const ICONO_NUEVO = pin('#B30F0F', 18)
+const ICONO_NUEVO = pin('var(--rojo)', 18)
 
 function Encuadrar({ puntos }: { puntos: [number, number][] }) {
   const mapa = useMap()
@@ -282,7 +283,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
             onClick={exportarExcel}
             title="Baja una planilla de los cambios PENDIENTES: cliente, código, dirección anterior y nueva"
           >
-            {exportando ? 'Exportando…' : '⬇ Exportar pendientes'}
+            {exportando ? 'Exportando…' : <><Icono nombre="descargar" tamano={15} /> Exportar pendientes</>}
           </button>
         </div>
       </header>
@@ -312,7 +313,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
                   padding: 16,
                   borderRadius: 10,
                   // Los pendientes saltan a la vista: borde rojo a la izquierda.
-                  borderLeft: pendiente ? '5px solid #B30F0F' : undefined,
+                  borderLeft: pendiente ? '5px solid var(--rojo)' : undefined,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -351,13 +352,13 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
                     style={{
                       marginTop: 8,
                       background: 'rgba(179,15,15,0.08)',
-                      border: '2px solid #B30F0F',
+                      border: '2px solid var(--rojo)',
                       borderRadius: 8,
                       padding: '10px 12px',
                     }}
                   >
-                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: '#B30F0F' }}>
-                      📍 {pendiente ? 'Dirección nueva propuesta' : 'Dirección propuesta'}
+                    <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--rojo)' }}>
+                      <Icono nombre="cambios-direccion" tamano={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />{pendiente ? 'Dirección nueva propuesta' : 'Dirección propuesta'}
                     </div>
                     <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>{c.direccion_propuesta}</div>
                   </div>
@@ -430,7 +431,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
       */}
       {ubicaciones && ubicaciones.length > 0 ? (
         <section style={{ marginTop: 32 }}>
-          <h2 style={{ marginBottom: 4 }}>📍 Ubicaciones nuevas cargadas por vendedores</h2>
+          <h2 style={{ marginBottom: 4 }}><Icono nombre="cambios-direccion" tamano={18} style={{ verticalAlign: '-3px', marginRight: 6 }} />Ubicaciones nuevas cargadas por vendedores</h2>
           <p style={{ fontSize: 13, color: 'var(--tinta-suave)', marginTop: 0 }}>
             Clientes que estaban sin mapa y un vendedor ubicó desde la calle (últimos 15 días). Ya
             quedaron cargadas: es solo para que te enteres, no hay que aprobar nada.
@@ -440,7 +441,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
               <div
                 key={u.id}
                 className="tarjeta"
-                style={{ padding: 12, borderRadius: 8, borderLeft: '5px solid #2E7D32' }}
+                style={{ padding: 12, borderRadius: 8, borderLeft: '5px solid var(--verde-oscuro)' }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                   <strong>
@@ -453,7 +454,7 @@ export function PaginaCambiosDireccion({ soloLectura }: { soloLectura: boolean }
                     {new Date(u.creado_en).toLocaleString('es-AR')}
                   </span>
                 </div>
-                <div style={{ marginTop: 6, fontSize: 14 }}>📍 {u.direccion_propuesta}</div>
+                <div style={{ marginTop: 6, fontSize: 14 }}><Icono nombre="cambios-direccion" tamano={14} style={{ verticalAlign: '-2px', marginRight: 4 }} />{u.direccion_propuesta}</div>
               </div>
             ))}
           </div>

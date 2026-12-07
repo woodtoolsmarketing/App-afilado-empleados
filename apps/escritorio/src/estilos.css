@@ -75,6 +75,8 @@
   --verde-oscuro: #009b40;
   --ambar: #f5a524;
   --ambar-oscuro: #b87a12;
+  --verde-texto: #008035; /* verde para TEXTO (o relleno bajo texto blanco) sobre claro: 5,07:1; el --verde-oscuro da 3,64 y no pasa el 4,5 de AA en texto */
+  --ambar-texto: #8f5d0f; /* ámbar para TEXTO sobre claro: 5,61:1; el --ambar-oscuro da 3,60 y no pasa en texto */
   --azul: #1a5cb8; /* enlaces y foco; #1D6FE0 → #1A5CB8 para pasar 4,5:1 sobre el lienzo */
 
   /* Estados de parada / prioridad (espejo de marca.ts) */
@@ -717,11 +719,14 @@ button:focus-visible,
   font-weight: 700;
   letter-spacing: 0.3px;
   color: var(--blanco);
+  background: var(--tinta-tenue); /* defensivo: una pastilla sin modificador cae en gris legible, no en letra blanca invisible sobre la tarjeta */
   white-space: nowrap;
 }
 
 .pastilla.gris { background: var(--tinta-tenue); }
-.pastilla.verde { background: var(--verde-oscuro); }
+/* Verde con letra NEGRA (no blanca): blanco sobre #009B40 da 3,64:1 y no pasa
+   el 4,5 de la WCAG; el negro da 5,43:1. Igual que la ámbar. */
+.pastilla.verde { background: var(--verde-oscuro); color: var(--negro); }
 .pastilla.roja { background: var(--rojo-accion); }
 .pastilla.ambar { background: var(--ambar); color: var(--negro); }
 .pastilla.azul { background: var(--azul); }
@@ -913,6 +918,20 @@ button:focus-visible,
    gris, que es lo que lee bien en papel (ver @media print). */
 .hoja-impresion th {
   border-radius: 0;
+}
+
+/* ── Fila de tabla seleccionada (la ficha que está abierta) ─────────────── */
+tr.fila-activa td {
+  background: var(--panel-oscuro);
+}
+
+/* ── Rótulo de grupo: NO es un label de campo, así que sin mayúsculas y un
+   punto más grande, para que se lea como encabezado de sección. ──────────── */
+.etiqueta-grupo {
+  text-transform: none;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--tinta);
 }
 
 @media print {

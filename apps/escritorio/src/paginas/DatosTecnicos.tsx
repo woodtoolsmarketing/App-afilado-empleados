@@ -312,7 +312,7 @@ function SelectorCliente({
             justifyContent: 'space-between',
             gap: 8,
             padding: '8px 10px',
-            border: '1px solid var(--borde, #ccc)',
+            border: 'var(--borde)',
             borderRadius: 8,
           }}
         >

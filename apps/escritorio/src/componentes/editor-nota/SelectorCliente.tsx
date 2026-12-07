@@ -191,7 +191,7 @@ export function SelectorCliente({
           marginBottom: 14,
         }}
       >
-        <span style={{ color: 'var(--verde-oscuro)', fontWeight: 800 }}>✓</span>
+        <span style={{ color: 'var(--verde-texto)', fontWeight: 800 }}>✓</span>
         <span style={{ fontWeight: 700, flex: 1 }}>
           {form.cliente_provisorio ? 'Nuevo cliente' : form.cliente_codigo || 'Sin código'} ·{' '}
           {form.cliente_nombre || 'Sin cliente'}
@@ -204,7 +204,7 @@ export function SelectorCliente({
       {cambiando ? (
         <div
           style={{
-            border: '2px solid var(--negro)',
+            border: 'var(--contorno)',
             borderRadius: 'var(--radio)',
             background: 'var(--panel-claro)',
             padding: 12,
@@ -221,7 +221,7 @@ export function SelectorCliente({
           {resultados.length > 0 ? (
             <div
               style={{
-                border: '2px solid var(--negro)',
+                border: 'var(--contorno)',
                 borderRadius: 'var(--radio)',
                 background: 'var(--blanco)',
                 overflow: 'hidden',

@@ -232,13 +232,9 @@ export function CampoConOpciones({
               <button
                 key={o.valor}
                 type="button"
-                className="chico"
+                className={activo ? 'chico primario' : 'chico'}
                 onClick={() => alElegir(o.valor)}
-                style={
-                  activo
-                    ? { background: 'var(--verde)', color: 'var(--negro)', minHeight: 28, padding: '4px 10px' }
-                    : { minHeight: 28, padding: '4px 10px' }
-                }
+                style={{ minHeight: 28, padding: '4px 10px' }}
               >
                 {o.valor}
                 {o.cantidad > 0 ? <small style={{ opacity: 0.6 }}> ({o.cantidad})</small> : null}

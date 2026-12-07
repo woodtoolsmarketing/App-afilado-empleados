@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 
 import { supabase } from '../nucleo/supabase'
 import { EditorDireccion, type DireccionEditable } from '../componentes/EditorDireccion'
+import { Icono } from '../componentes/Iconos'
 
 /**
  * "Lugares de entrega a cargar"
@@ -200,7 +201,7 @@ function TarjetaCrudo({ fila, soloLectura }: { fila: CrudoLugarEntrega; soloLect
   const trabajando = guardar.isPending || descartar.isPending
 
   return (
-    <section className="tarjeta" style={{ borderLeft: '4px solid var(--ambar, #c98a00)' }}>
+    <section className="tarjeta" style={{ borderLeft: '4px solid var(--ambar)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 260 }}>
           <h2 style={{ margin: '0 0 2px' }}>{razon}</h2>
@@ -218,8 +219,8 @@ function TarjetaCrudo({ fila, soloLectura }: { fila: CrudoLugarEntrega; soloLect
                 whiteSpace: 'pre-wrap',
                 fontFamily: 'monospace',
                 fontSize: 13,
-                background: 'var(--panel-claro, rgba(0,0,0,.03))',
-                border: '1px solid var(--borde, #ccc)',
+                background: 'var(--panel-claro)',
+                border: 'var(--borde)',
                 borderRadius: 6,
                 padding: '8px 10px',
                 color: 'var(--tinta)',
@@ -263,7 +264,7 @@ function TarjetaCrudo({ fila, soloLectura }: { fila: CrudoLugarEntrega; soloLect
                 setError(null)
               }}
             >
-              📍 Cargar ubicación
+              <Icono nombre="cambios-direccion" tamano={15} /> Cargar ubicación
             </button>
           ) : (
             <button className="chico" disabled={trabajando} onClick={() => setAbierto(false)}>
@@ -298,7 +299,7 @@ function TarjetaCrudo({ fila, soloLectura }: { fila: CrudoLugarEntrega; soloLect
                 setError(null)
               }}
             >
-              🗑 No es una dirección — descartar
+              <Icono nombre="papelera" tamano={15} /> No es una dirección — descartar
             </button>
           )}
 

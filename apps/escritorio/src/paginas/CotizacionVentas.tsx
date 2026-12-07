@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { Icono } from '../componentes/Iconos'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
 import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
 
@@ -153,7 +154,7 @@ export function PaginaCotizacionVentas() {
 
       <section className="tarjeta" style={{ padding: 0, overflow: 'hidden', position: 'relative' }}>
         {!puenteListo ? (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tinta-tenue)', background: 'var(--panel, #fff)', zIndex: 2 }}>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tinta-tenue)', background: 'var(--panel)', zIndex: 2 }}>
             Cargando el cotizador…
           </div>
         ) : null}
@@ -195,16 +196,16 @@ function AccionesPdf({
       <strong>Cotización lista.</strong> Descargá el PDF y mandalo por donde quieras.
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         <button className="primario" onClick={descargar}>
-          💾 Descargar PDF
+          <Icono nombre="descargar" tamano={15} /> Descargar PDF
         </button>
         <button
           className="chico"
           onClick={() => window.open('https://web.whatsapp.com/', '_blank')}
         >
-          📲 WhatsApp Web
+          <Icono nombre="whatsapp" tamano={15} /> WhatsApp Web
         </button>
         <button className="chico" onClick={() => window.open('mailto:', '_blank')}>
-          ✉ Mail
+          <Icono nombre="mail" tamano={15} /> Mail
         </button>
         <button className="chico" onClick={alCerrar}>
           Listo

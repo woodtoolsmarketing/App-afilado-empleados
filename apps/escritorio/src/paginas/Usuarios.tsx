@@ -761,7 +761,7 @@ export function PaginaUsuarios({ soloLectura }: { soloLectura: boolean }) {
 
         {/* Los ya resueltos: para ver que el vendedor efectivamente la cambió. */}
         {resetsResueltos.length > 0 && (
-          <table style={{ marginTop: 'var(--espacio-3, 12px)' }}>
+          <table style={{ marginTop: 12 }}>
             <thead>
               <tr>
                 <th>Usuario</th>
@@ -775,7 +775,7 @@ export function PaginaUsuarios({ soloLectura }: { soloLectura: boolean }) {
                   <td>{p.usuario}</td>
                   <td>
                     {p.estado === 'usada' ? (
-                      <span style={{ color: 'var(--verde, green)' }}>Ya la cambió</span>
+                      <span style={{ color: 'var(--verde-texto)' }}>Ya la cambió</span>
                     ) : p.estado === 'habilitado' ? (
                       `Habilitado${p.vence_en && new Date(p.vence_en).getTime() < Date.now() ? ' (vencido)' : ' · esperando que la cambie'}`
                     ) : (
@@ -1122,8 +1122,8 @@ function FotoDePerfil({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'var(--borde, #ccc)',
-            color: 'var(--tinta-tenue, #555)',
+            background: 'var(--panel-oscuro)',
+            color: 'var(--tinta-tenue)',
             fontWeight: 600,
           }}
         >

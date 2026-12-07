@@ -272,7 +272,7 @@ function BarraEstado({ estado, total }: { estado: string | null; total: string |
   const pasos = [
     { clave: 'no_concretada', etiqueta: 'Rechazada', icono: '✕', color: 'var(--rojo-accion)' },
     { clave: 'pendiente', etiqueta: 'Pendiente', icono: '○', color: 'var(--azul)' },
-    { clave: 'concretada', etiqueta: 'Aprobada', icono: '✓', color: 'var(--verde-oscuro)' },
+    { clave: 'concretada', etiqueta: 'Aprobada', icono: '✓', color: 'var(--verde-texto)' },
   ]
 
   if (!estado) {
@@ -297,9 +297,9 @@ function BarraEstado({ estado, total }: { estado: string | null; total: string |
               padding: '6px 12px',
               borderRadius: 999,
               fontWeight: activo ? 700 : 400,
-              color: activo ? '#fff' : 'var(--tinta-tenue)',
+              color: activo ? 'var(--blanco)' : 'var(--tinta-tenue)',
               background: activo ? p.color : 'transparent',
-              border: activo ? 'none' : '1px solid var(--borde, #ccc)',
+              border: activo ? 'none' : 'var(--borde)',
               opacity: activo ? 1 : 0.6,
             }}
           >

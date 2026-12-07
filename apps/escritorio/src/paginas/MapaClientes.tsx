@@ -50,7 +50,7 @@ const CENTRO_ARGENTINA: [number, number] = [-38, -63]
  */
 const iconoCliente = L.divIcon({
   className: '',
-  html: '<div style="width:16px;height:16px;border-radius:50% 50% 50% 0;background:#B30F0F;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>',
+  html: '<div style="width:16px;height:16px;border-radius:50% 50% 50% 0;background:var(--rojo);border:2px solid var(--blanco);transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>',
   iconSize: [16, 16],
   iconAnchor: [8, 16],
 })

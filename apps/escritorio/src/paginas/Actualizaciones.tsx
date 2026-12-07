@@ -371,7 +371,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
 
   return (
     <>
-      <header className="encabezado">
+      <header className="encabezado-pagina">
         <h1>Actualizaciones</h1>
       </header>
 
@@ -509,7 +509,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
             Va acá abajo, después de publicar por aire, porque ése es el orden
             en que conviene intentarlo: por aire resuelve casi todo y tarda un
             minuto; compilar tarda media hora y obliga a reinstalar. */}
-        <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--borde, #ddd)' }}>
+        <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--borde-color)' }}>
           <h3 style={{ margin: '0 0 6px', fontSize: 15 }}>Compilar un APK nuevo</h3>
           <p style={{ color: 'var(--tinta-suave)', fontSize: 13, marginBottom: 12 }}>
             Compila un APK acá para <strong>probar</strong> un cambio nativo (un permiso, una
@@ -535,7 +535,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
               {/* Media hora de ventana quieta se lee como colgada: se muestra
                   en qué anda, con la última línea que largó Gradle. */}
               {compilar.isPending && paso && (
-                <div className="aviso info" style={{ marginTop: 10, fontSize: 13 }}>
+                <div className="aviso" style={{ marginTop: 10, fontSize: 13 }}>
                   <strong>
                     {paso.etapa === 'preparando'
                       ? 'Preparando el proyecto'
@@ -576,7 +576,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
 
         {/* ── Lo que hay para bajar ──────────────────────────────────────── */}
         {versiones && versiones.length > 0 && (
-          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--borde, #ddd)' }}>
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--borde-color)' }}>
             <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>APK publicados</h3>
             <table style={{ width: '100%', fontSize: 13 }}>
               <thead>
@@ -644,7 +644,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
               maxHeight: 260,
               overflow: 'auto',
               fontSize: 12,
-              background: 'var(--panel-oscuro, #f4f4f4)',
+              background: 'var(--panel-oscuro)',
               padding: 12,
               borderRadius: 6,
             }}
@@ -683,7 +683,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
             {servidor?.direccion ? (
               <div
                 style={{
-                  background: 'var(--panel-oscuro, #f4f4f4)',
+                  background: 'var(--panel-oscuro)',
                   borderRadius: 8,
                   padding: 16,
                   marginBottom: 16,
@@ -708,7 +708,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
                 </div>
               </div>
             ) : (
-              <p style={{ color: 'var(--ambar-oscuro, #b87a12)' }}>
+              <p style={{ color: 'var(--ambar-texto)' }}>
                 Esta PC no aparece en ninguna red. Sin red no hay forma de que el teléfono llegue
                 hasta acá.
               </p>
@@ -718,7 +718,7 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
               {agregar.isPending ? 'Guardando…' : 'Agregar un APK'}
             </button>
             {agregar.isError && (
-              <p style={{ color: 'var(--rojo-accion, #e01b24)', fontSize: 13 }}>
+              <p style={{ color: 'var(--rojo-accion)', fontSize: 13 }}>
                 {(agregar.error as Error).message}
               </p>
             )}
@@ -800,11 +800,11 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
                     <td>{version ?? '—'}</td>
                     <td>
                       {!d.autorizado ? (
-                        <span className="pastilla">Sin autorizar</span>
+                        <span className="pastilla gris">Sin autorizar</span>
                       ) : atrasada ? (
-                        <span className="pastilla atencion">Atrasada</span>
+                        <span className="pastilla ambar">Atrasada</span>
                       ) : (
-                        <span className="pastilla exito">Al día</span>
+                        <span className="pastilla verde">Al día</span>
                       )}
                     </td>
                     <td>

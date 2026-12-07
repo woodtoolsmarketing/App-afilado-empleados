@@ -56,7 +56,7 @@ export function CampoDescuento({
           {porcentaje > 0 && deLista > 0 ? (
             <p style={{ fontSize: 12.5, color: 'var(--tinta-suave)', marginTop: -8, marginBottom: 10 }}>
               {`${formatearMoneda(deLista, moneda)} − ${porcentaje} % = `}
-              <strong style={{ color: 'var(--verde-oscuro)' }}>
+              <strong style={{ color: 'var(--verde-texto)' }}>
                 {formatearMoneda(conDescuento, moneda)}
               </strong>
               {`  (se le descuentan ${formatearMoneda(ahorro, moneda)})`}

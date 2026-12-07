@@ -2,6 +2,8 @@ import L from 'leaflet'
 import { useEffect, useRef, useState } from 'react'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 
+import { Icono } from './Iconos'
+
 import {
   detallarDireccion,
   sugerirDirecciones,
@@ -37,7 +39,7 @@ const CENTRO_POR_DEFECTO: [number, number] = [-31.2515, -61.4917]
  */
 const PIN = L.divIcon({
   className: '',
-  html: `<div style="width:20px;height:20px;border-radius:50% 50% 50% 0;background:#B30F0F;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`,
+  html: `<div style="width:20px;height:20px;border-radius:50% 50% 50% 0;background:var(--rojo);border:2px solid var(--blanco);transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`,
   iconSize: [20, 20],
   iconAnchor: [10, 20],
 })
@@ -207,11 +209,11 @@ export function EditorDireccion({
   return (
     <div
       style={{
-        border: '1px solid var(--borde, #ccc)',
+        border: 'var(--borde)',
         borderRadius: 8,
         padding: 12,
         marginBottom: 12,
-        background: 'var(--panel-claro, rgba(255,255,255,.02))',
+        background: 'var(--panel-claro)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -236,14 +238,14 @@ export function EditorDireccion({
 
       <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
         <button type="button" onClick={usarMiUbicacion} disabled={buscando}>
-          📍 Usar mi ubicación actual
+          <Icono nombre="cambios-direccion" tamano={15} /> Usar mi ubicación actual
         </button>
-        <span style={{ fontSize: 13, color: 'var(--tinta-suave, #888)', alignSelf: 'center' }}>
+        <span style={{ fontSize: 13, color: 'var(--tinta-suave)', alignSelf: 'center' }}>
           o hacé clic en el mapa / arrastrá el pin
         </span>
       </div>
 
-      <div style={{ height: 240, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--borde, #ccc)' }}>
+      <div style={{ height: 240, borderRadius: 8, overflow: 'hidden', border: 'var(--borde)' }}>
         <MapContainer
           center={pos ?? CENTRO_POR_DEFECTO}
           zoom={pos ? 16 : 13}
@@ -274,13 +276,13 @@ export function EditorDireccion({
       </div>
 
       {buscando ? (
-        <p style={{ fontSize: 13, color: 'var(--tinta-suave, #888)', margin: '8px 0 0' }}>
+        <p style={{ fontSize: 13, color: 'var(--tinta-suave)', margin: '8px 0 0' }}>
           Buscando la dirección del punto…
         </p>
       ) : null}
       {errorMapa ? <div className="aviso atencion" style={{ marginTop: 8 }}>{errorMapa}</div> : null}
       {sugerida && !buscando ? (
-        <p style={{ fontSize: 13, color: 'var(--tinta-suave, #888)', margin: '8px 0 0' }}>
+        <p style={{ fontSize: 13, color: 'var(--tinta-suave)', margin: '8px 0 0' }}>
           Google sugiere: <strong>{sugerida}</strong>. Corregila si hace falta y confirmá abajo.
         </p>
       ) : null}
@@ -300,7 +302,7 @@ export function EditorDireccion({
           placeholder="Escribí la calle para buscar en Google, o marcá el punto en el mapa"
         />
         {buscandoSug && (
-          <span style={{ position: 'absolute', right: 10, top: 34, fontSize: 12, color: 'var(--tinta-suave, #888)' }}>
+          <span style={{ position: 'absolute', right: 10, top: 34, fontSize: 12, color: 'var(--tinta-suave)' }}>
             buscando…
           </span>
         )}
@@ -331,7 +333,7 @@ export function EditorDireccion({
           <input
             readOnly
             value={pos ? `${pos[0].toFixed(6)}, ${pos[1].toFixed(6)}` : 'Sin ubicar'}
-            style={{ color: 'var(--tinta-suave, #888)' }}
+            style={{ color: 'var(--tinta-suave)' }}
           />
         </div>
       </div>
@@ -347,7 +349,7 @@ export function EditorDireccion({
             marginTop: 6,
             padding: 8,
             borderRadius: 6,
-            border: valor.confirmada ? '1px solid transparent' : '2px solid var(--rojo, #B30F0F)',
+            border: valor.confirmada ? '1px solid transparent' : '2px solid var(--rojo)',
             cursor: 'pointer',
           }}
         >

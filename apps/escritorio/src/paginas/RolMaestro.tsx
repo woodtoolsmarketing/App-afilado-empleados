@@ -294,7 +294,7 @@ export function PaginaRolMaestro({ soloLectura }: { soloLectura: boolean }) {
             >
               {guardar.isPending ? 'Guardando…' : `Cargar ${validas.length} clientes`}
             </button>
-            <button type="button" className="secundario" onClick={() => setFilas([])}>
+            <button type="button" onClick={() => setFilas([])}>
               Descartar
             </button>
           </div>

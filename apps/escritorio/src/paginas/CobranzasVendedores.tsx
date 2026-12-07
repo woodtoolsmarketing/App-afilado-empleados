@@ -10,6 +10,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import ExcelJS from 'exceljs'
 import { useMemo, useState } from 'react'
 
+import { Icono } from '../componentes/Iconos'
 import { supabase } from '../nucleo/supabase'
 
 /**
@@ -415,7 +416,13 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
               disabled={exportando || cobranzasMoneda.length === 0}
               onClick={() => void descargar()}
             >
-              {exportando ? 'Generando…' : '⬇ Descargar Excel'}
+              {exportando ? (
+                'Generando…'
+              ) : (
+                <>
+                  <Icono nombre="descargar" tamano={15} /> Descargar Excel
+                </>
+              )}
             </button>
           )}
         </div>
@@ -574,7 +581,13 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                               })
                             }
                           >
-                            {imprimir.isPending ? 'Imprimiendo…' : '🖨 Imprimir planillas'}
+                            {imprimir.isPending ? (
+                              'Imprimiendo…'
+                            ) : (
+                              <>
+                                <Icono nombre="imprimir" tamano={15} /> Imprimir planillas
+                              </>
+                            )}
                           </button>
                         ) : null}
                       </div>
@@ -598,7 +611,7 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                                 {c.cliente_nombre}
                                 <br />
                                 <small
-                                  className={`pastilla ${c.tipo_comprobante === 'factura' ? 'azul' : ''}`}
+                                  className={`pastilla ${c.tipo_comprobante === 'factura' ? 'azul' : 'gris'}`}
                                 >
                                   {c.tipo_comprobante === 'factura' ? 'FACTURA' : 'PRESUPUESTO'}
                                 </small>

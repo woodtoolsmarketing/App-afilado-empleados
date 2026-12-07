@@ -109,9 +109,9 @@ function estadoDeOrden(estado: string, motivo: string | null): { texto: string; 
     case 'pendiente':
       return { texto: 'En la cola', color: 'var(--tinta-suave)' }
     case 'imprimiendo':
-      return { texto: 'Imprimiéndose', color: 'var(--ambar)' }
+      return { texto: 'Imprimiéndose', color: 'var(--ambar-texto)' }
     case 'impresa':
-      return { texto: '✓ Impreso', color: 'var(--verde-oscuro)' }
+      return { texto: '✓ Impreso', color: 'var(--verde-texto)' }
     case 'fallida':
       return { texto: `✗ Falló${motivo ? ` · ${motivo}` : ''}`, color: 'var(--rojo)' }
     case 'cancelada':

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { usarConsola } from '../nucleo/consola'
 import { obtenerImpresora } from '../nucleo/impresora'
 import { supabase } from '../nucleo/supabase'
+import { Icono } from '../componentes/Iconos'
 import { EditorNota, type NotaParaEditar } from './EditorNota'
 
 /**
@@ -421,9 +422,13 @@ export function PaginaNotasPedido({
                             imprimir.mutate(n)
                           }}
                         >
-                          {imprimir.isPending && imprimir.variables?.id === n.id
-                            ? 'Imprimiendo…'
-                            : '🖨 Imprimir'}
+                          {imprimir.isPending && imprimir.variables?.id === n.id ? (
+                            'Imprimiendo…'
+                          ) : (
+                            <>
+                              <Icono nombre="imprimir" tamano={16} /> Imprimir
+                            </>
+                          )}
                         </button>
                       ) : null}
                       {/* Modificar la nota entera: admin-only, como anular. Pasa por
@@ -704,8 +709,7 @@ function DialogoAnularNota({
             Cancelar
           </button>
           <button
-            className="primario"
-            style={{ background: 'var(--rojo-accion)' }}
+            className="peligro"
             onClick={() => alConfirmar(motivo)}
             disabled={anulando}
           >

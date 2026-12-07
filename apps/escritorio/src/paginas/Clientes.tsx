@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { MapContainer, Marker, TileLayer, Tooltip } from 'react-leaflet'
 
 import { EditorDireccion, type DireccionEditable } from '../componentes/EditorDireccion'
+import { Icono } from '../componentes/Iconos'
 import { filtrarPorPalabras } from '../nucleo/buscarClientes'
 import { supabase } from '../nucleo/supabase'
 
@@ -656,14 +657,14 @@ function FormularioCliente({
         </div>
 
         <h2 style={{ marginTop: 20 }}>Dirección principal</h2>
-        <p style={{ fontSize: 13, color: 'var(--tinta-suave, #888)', marginTop: -6 }}>
+        <p style={{ fontSize: 13, color: 'var(--tinta-suave)', marginTop: -6 }}>
           Marcá el punto en el mapa (o usá tu ubicación actual): la calle y la altura aparecen solas
           para que las confirmes.
         </p>
         <EditorDireccion valor={principalDir} alCambiar={setPrincipalDir} esPrincipal />
 
         <h2 style={{ marginTop: 20 }}>Lugares de entrega</h2>
-        <p style={{ fontSize: 13, color: 'var(--tinta-suave, #888)', marginTop: -6 }}>
+        <p style={{ fontSize: 13, color: 'var(--tinta-suave)', marginTop: -6 }}>
           Otros domicilios a donde se entrega, además de la dirección principal. Cada uno con su
           punto en el mapa.
         </p>
@@ -677,7 +678,7 @@ function FormularioCliente({
           />
         ))}
         <button type="button" onClick={agregarEntrega}>
-          ➕ Agregar lugar de entrega
+          <Icono nombre="agregar" tamano={15} /> Agregar lugar de entrega
         </button>
 
         <div className="campo">
@@ -712,7 +713,7 @@ interface PermisoEdicion {
  */
 const ICONO_UBICACION = L.divIcon({
   className: '',
-  html: '<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;background:#B30F0F;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>',
+  html: '<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;background:var(--rojo);border:2px solid var(--blanco);transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>',
   iconSize: [18, 18],
   iconAnchor: [9, 18],
 })

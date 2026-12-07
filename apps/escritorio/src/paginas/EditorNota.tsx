@@ -631,7 +631,7 @@ export function EditorNota({
                           display: 'flex',
                           alignItems: 'center',
                           gap: 6,
-                          border: `2px solid ${marcado ? 'var(--verde-oscuro)' : 'var(--panel-oscuro)'}`,
+                          border: `2px solid ${marcado ? 'var(--verde-oscuro)' : 'var(--contorno-color)'}`,
                           borderRadius: 'var(--radio)',
                           padding: '6px 10px',
                           cursor: 'pointer',
@@ -897,7 +897,7 @@ function TarjetaRenglon({
           ))}
           {!completo ? <Pastilla texto="FALTAN DATOS" color="roja" /> : null}
           {total > 0 ? (
-            <span style={{ marginLeft: 'auto', fontWeight: 700, color: 'var(--verde-oscuro)' }}>
+            <span style={{ marginLeft: 'auto', fontWeight: 700, color: 'var(--verde-texto)' }}>
               {formatearMoneda(total, item.servicio === 'venta' ? item.moneda : 'ARS')}
             </span>
           ) : null}

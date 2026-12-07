@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { supabase } from '../nucleo/supabase'
+import { Icono } from './Iconos'
 
 /**
  * El apartado "IMPRESORA A UTILIZAR", arriba de todo en la barra lateral.
@@ -103,7 +104,7 @@ export function SelectorImpresora({ puedeElegir }: { puedeElegir: boolean }) {
         onClick={() => interactivo && setAbierto((v) => !v)}
         title={interactivo ? 'Elegir a qué impresora sale todo lo que se imprime' : undefined}
       >
-        <span aria-hidden>🖨</span>
+        <Icono nombre="imprimir" tamano={16} />
         <span className="selector-impresora-nombre">
           {elegir.isPending ? 'Cambiando…' : etiqueta(activa)}
         </span>

@@ -222,7 +222,7 @@ function iconoVendedor(p: PosicionConPerfil): L.DivIcon {
 
   const interior = p.foto_firmada
     ? `<img src="${escapar(p.foto_firmada)}" width="44" height="44" class="marcador-vendedor" alt="" />`
-    : `<div class="marcador-vendedor" style="width:44px;height:44px;display:grid;place-items:center;font-weight:800;color:#B30F0F;font-family:system-ui">${iniciales}</div>`
+    : `<div class="marcador-vendedor" style="width:44px;height:44px;display:grid;place-items:center;font-weight:800;color:var(--rojo);font-family:system-ui">${iniciales}</div>`
 
   return L.divIcon({
     html: interior,

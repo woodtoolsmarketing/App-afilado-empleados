@@ -1162,7 +1162,7 @@ export function EditorRenglon({
           {codigos.length > 0 ? (
             <div
               style={{
-                border: '2px solid var(--negro)',
+                border: 'var(--contorno)',
                 borderRadius: 'var(--radio)',
                 background: 'var(--blanco)',
                 overflow: 'hidden',
@@ -1192,7 +1192,7 @@ export function EditorRenglon({
                       <span style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>
                         {describirRango(c.rango_min, c.rango_max)}
                       </span>
-                      <span style={{ fontWeight: 700, color: 'var(--verde-oscuro)' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--verde-texto)' }}>
                         {c.a_cotizar
                           ? 'A cotizar'
                           : c.precio_pesos !== null
@@ -1217,7 +1217,7 @@ export function EditorRenglon({
           {codigoElegido ? (
             <div
               style={{
-                border: `2px solid ${codigoConfirmado ? 'var(--verde-oscuro)' : 'var(--ambar)'}`,
+                border: `2px solid ${codigoConfirmado ? 'var(--verde-oscuro)' : 'var(--ambar-oscuro)'}`,
                 borderRadius: 'var(--radio)',
                 background: 'var(--blanco)',
                 padding: '6px 10px',
@@ -1285,7 +1285,7 @@ export function EditorRenglon({
             ) : (
               <div
                 style={{
-                  border: '2px solid var(--negro)',
+                  border: 'var(--contorno)',
                   borderRadius: 'var(--radio)',
                   background: 'var(--blanco)',
                   overflow: 'hidden',
@@ -1491,7 +1491,7 @@ export function EditorRenglon({
           <div
             style={{
               gridColumn: '1 / -1',
-              border: '2px solid var(--negro)',
+              border: 'var(--contorno)',
               borderRadius: 'var(--radio)',
               background: 'var(--blanco)',
               padding: 10,
@@ -1562,7 +1562,7 @@ const rejillaCampos: React.CSSProperties = {
 const cuentaEstilo: React.CSSProperties = {
   fontWeight: 700,
   fontSize: 12.5,
-  color: 'var(--verde-oscuro)',
+  color: 'var(--verde-texto)',
   marginTop: -8,
   marginBottom: 10,
 }
@@ -1770,7 +1770,7 @@ function SelectorAfiladoMecha({
       {elegida ? (
         <div
           style={{
-            border: '2px solid var(--negro)',
+            border: 'var(--contorno)',
             borderRadius: 'var(--radio)',
             background: 'var(--blanco)',
             padding: 10,
@@ -1778,7 +1778,7 @@ function SelectorAfiladoMecha({
         >
           <div style={{ fontWeight: 700 }}>{elegida.codigo}</div>
           <div style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>{elegida.descripcion}</div>
-          <div style={{ fontWeight: 700, color: 'var(--verde-oscuro)' }}>
+          <div style={{ fontWeight: 700, color: 'var(--verde-texto)' }}>
             {elegida.precio_pesos
               ? `${formatearPesos(Number(elegida.precio_pesos))} cada una${
                   unidades > 1
@@ -1905,7 +1905,7 @@ function SelectorMecanizado({
   return (
     <div
       style={{
-        border: '2px solid var(--negro)',
+        border: 'var(--contorno)',
         borderRadius: 'var(--radio)',
         background: 'var(--blanco)',
         padding: 10,
@@ -1919,7 +1919,7 @@ function SelectorMecanizado({
           </div>
           <div style={{ fontWeight: 700 }}>{elegida.codigo}</div>
           <div style={{ fontSize: 12, color: 'var(--tinta-suave)' }}>{elegida.descripcion}</div>
-          <div style={{ fontWeight: 700, color: 'var(--verde-oscuro)' }}>
+          <div style={{ fontWeight: 700, color: 'var(--verde-texto)' }}>
             {elegida.precio_pesos
               ? `${formatearPesos(Number(elegida.precio_pesos))} cada una${
                   unidades > 1
@@ -2029,7 +2029,7 @@ function SelectorModeloMecha({
       </p>
       <div
         style={{
-          border: '2px solid var(--negro)',
+          border: 'var(--contorno)',
           borderRadius: 'var(--radio)',
           background: 'var(--blanco)',
           overflow: 'hidden',
@@ -2191,7 +2191,7 @@ function SelectorAfiladoCuchilla({
       {elegida ? (
         <div
           style={{
-            border: '2px solid var(--negro)',
+            border: 'var(--contorno)',
             borderRadius: 'var(--radio)',
             background: 'var(--blanco)',
             padding: 10,
@@ -2199,7 +2199,7 @@ function SelectorAfiladoCuchilla({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <span style={{ fontWeight: 700 }}>{elegida.codigo}</span>
-            <span style={{ fontWeight: 700, color: elegida.a_cotizar ? 'var(--rojo)' : 'var(--verde-oscuro)' }}>
+            <span style={{ fontWeight: 700, color: elegida.a_cotizar ? 'var(--rojo)' : 'var(--verde-texto)' }}>
               {elegida.a_cotizar
                 ? 'A cotizar'
                 : `${formatearPesos(Number(elegida.precio_pesos))} / ${TRAMO_CUCHILLA_MM} mm`}

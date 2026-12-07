@@ -152,7 +152,7 @@ function TarjetaProvisorio({
   })
 
   return (
-    <section className="tarjeta" style={{ borderLeft: '4px solid var(--ambar, #c98a00)' }}>
+    <section className="tarjeta" style={{ borderLeft: '4px solid var(--ambar)' }}>
       <div className="confirmar-grilla">
         {/* ── Datos que cargó el vendedor ──────────────────────────────────── */}
         <div>
