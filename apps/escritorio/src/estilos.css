@@ -1,30 +1,113 @@
 /* =========================================================================
    WoodTools · Panel de administración
-   Los colores replican los tokens de packages/compartido/src/marca.ts.
+   -------------------------------------------------------------------------
+   Lienzo cálido casi blanco, tarjetas blancas que se despegan con una sombra
+   suave, y el rojo de la marca como ACENTO (barra lateral, totales, pastillas,
+   cabeceras de tabla) en vez de como pared. El verde queda para la acción que
+   hace avanzar. Es la copia en CSS de los tokens de
+   packages/compartido/src/marca.ts (la app móvil y la impresión los consumen
+   desde ahí; el panel los replica acá, con los mismos valores).
+
+   Dos tratamientos de borde, a propósito (WCAG 2.2 · 1.4.11):
+     --borde    = hilo tenue que remata una TARJETA (la separa la sombra).
+     --contorno = gris medio que marca el límite de un CONTROL (campo, botón
+                  secundario): un control TIENE que verse dónde se toca (3:1).
    ========================================================================= */
 
+/* ── Tipografía de marca: Poppins, auto-hospedada (misma que el móvil) ──────
+   Los .ttf viven en src/fuentes y los empaqueta Vite (no se baja nada de la
+   red: la CSP del index.html sólo permite font-src 'self'). Poppins es la cara
+   de TÍTULOS/nav/números; el cuerpo y las tablas van en una sans de sistema,
+   más angosta y legible para datos densos. */
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fuentes/Poppins_500Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fuentes/Poppins_600SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fuentes/Poppins_700Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fuentes/Poppins_800ExtraBold.ttf') format('truetype');
+}
+
 :root {
+  /* Acento de marca */
   --rojo: #b30f0f;
   --rojo-oscuro: #8a0b0b;
-  --rojo-accion: #e01b24;
-  --panel: #dcdcdc;
-  --panel-claro: #ececec;
-  --panel-oscuro: #c4c4c4;
-  --negro: #0a0a0a;
-  --tinta: #141414;
-  --tinta-suave: #4a4a4a;
-  --tinta-tenue: #7a7a7a;
+  --rojo-claro: #ce3a2e;
+  --rojo-boton: #a00d0d;
+  --rojo-solido: #b30f0f;
+  --rojo-accion: #c62424; /* alerta/peligro; un punto más oscuro que el viejo #e01b24 → 4,96:1 */
+
+  /* Lienzo y superficies */
+  --fondo: #f3eeec; /* el papel: lienzo cálido, no el rojo de antes */
+  --panel: #ffffff; /* tarjetas */
+  --panel-claro: #faf6f5; /* renglones, hover de fila */
+  --panel-oscuro: #ebe3e0; /* separadores, deshabilitado */
+
+  /* Tinta */
+  --negro: #0a0a0a; /* la letra sobre el botón verde */
+  --tinta: #221c1b;
+  --tinta-suave: #5b524f;
+  --tinta-tenue: #6c625e;
   --blanco: #ffffff;
+
+  /* Semántica */
   --verde: #00c853;
   --verde-oscuro: #009b40;
   --ambar: #f5a524;
-  --azul: #1d6fe0;
+  --ambar-oscuro: #b87a12;
+  --verde-texto: #008035; /* verde para TEXTO (o relleno bajo texto blanco) sobre claro: 5,07:1; el --verde-oscuro da 3,64 y no pasa el 4,5 de AA en texto */
+  --ambar-texto: #8f5d0f; /* ámbar para TEXTO sobre claro: 5,61:1; el --ambar-oscuro da 3,60 y no pasa en texto */
+  --azul: #1a5cb8; /* enlaces y foco; #1D6FE0 → #1A5CB8 para pasar 4,5:1 sobre el lienzo */
 
-  --radio: 6px;
-  --borde: 2px solid var(--negro);
-  --sombra: 0 6px 18px rgba(0, 0, 0, 0.22);
+  /* Estados de parada / prioridad (espejo de marca.ts) */
+  --estado-pendiente: #7a7a7a;
+  --estado-en-camino: #1d6fe0;
+  --estado-visitada: #00c853;
+  --estado-no-visitada: #e01b24;
+  --estado-omitida: #b87a12;
 
-  --fuente: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* Bordes: color suelto + shorthand listo para usar */
+  --borde-color: #e1d7d3; /* hilo de tarjeta (1,4:1 — alcanza porque lo separa la sombra) */
+  --contorno-color: #8d817c; /* límite de control (3,8:1 sobre blanco) */
+  --borde: 1px solid var(--borde-color);
+  --contorno: 1.5px solid var(--contorno-color);
+
+  /* Radios: más redondos que los 6px de antes */
+  --radio: 12px;
+  --radio-sm: 9px;
+  --radio-lg: 20px;
+  --radio-pastilla: 999px;
+
+  /* Sombras suaves y difusas: separan sin encerrar (reemplazan el borde negro) */
+  --sombra: 0 8px 20px rgba(17, 12, 11, 0.08);
+  --sombra-boton: 0 2px 6px rgba(17, 12, 11, 0.1);
+  --sombra-flotante: 0 16px 36px rgba(17, 12, 11, 0.16);
+
+  /* Tipografía */
+  --fuente: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --fuente-titulo: 'Poppins', 'Segoe UI', system-ui, sans-serif;
+
+  --transicion: 0.15s ease;
 }
 
 * {
@@ -41,22 +124,26 @@ body,
 
 body {
   font-family: var(--fuente);
-  background: var(--rojo);
+  background: var(--fondo);
   color: var(--tinta);
   font-size: 15px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 /* ── Estructura ─────────────────────────────────────────────────────────── */
 
 .marco {
   display: grid;
-  grid-template-columns: 248px 1fr;
+  grid-template-columns: 252px 1fr;
   height: 100%;
 }
 
 .barra-lateral {
-  background: var(--rojo-oscuro);
+  /* El riel de marca: rojo profundo contra el lienzo claro del contenido. Un
+     degradé muy sutil le da volumen sin ruido. */
+  background: linear-gradient(180deg, var(--rojo-oscuro) 0%, #7a0a0a 100%);
   color: var(--blanco);
   display: flex;
   flex-direction: column;
@@ -76,7 +163,17 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  /* La barra de scroll, discreta sobre el rojo. */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+.barra-lateral-lista::-webkit-scrollbar {
+  width: 8px;
+}
+.barra-lateral-lista::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
 }
 
 /* El pie queda fijo abajo, nunca lo tapa la lista. */
@@ -89,7 +186,7 @@ body {
 
 .barra-lateral-usuario {
   font-size: 12px;
-  opacity: 0.8;
+  opacity: 0.82;
   padding: 0 10px 10px;
 }
 
@@ -99,23 +196,33 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  /* Ghost sobre el riel rojo: no un botón blanco que desentona. */
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: var(--blanco);
+}
+.boton-salir:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .marca-lateral {
+  font-family: var(--fuente-titulo);
   font-weight: 800;
-  font-size: 18px;
-  letter-spacing: 0.5px;
+  font-size: 19px;
+  letter-spacing: 0.3px;
   padding: 0 10px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
   margin-bottom: 12px;
 }
 
 .marca-lateral small {
   display: block;
-  font-weight: 400;
+  font-family: var(--fuente);
+  font-weight: 500;
   font-size: 11px;
-  opacity: 0.75;
+  opacity: 0.78;
   letter-spacing: 0;
+  margin-top: 2px;
 }
 
 /* ── Dólar oficial en vivo (pastilla) ─────────────────────────────────────── */
@@ -156,10 +263,10 @@ body {
 
 .selector-impresora-titulo {
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  opacity: 0.7;
+  opacity: 0.72;
   margin-bottom: 6px;
 }
 
@@ -170,7 +277,7 @@ body {
   gap: 8px;
   padding: 9px 10px;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: var(--radio);
+  border-radius: var(--radio-sm);
   background: rgba(255, 255, 255, 0.12);
   color: var(--blanco);
   font-family: var(--fuente);
@@ -178,6 +285,8 @@ body {
   font-weight: 600;
   cursor: pointer;
   text-align: left;
+  min-height: 0;
+  transition: background var(--transicion);
 }
 
 .selector-impresora-boton:hover:not(:disabled) {
@@ -216,10 +325,10 @@ body {
   right: 10px;
   z-index: 41;
   margin-top: 4px;
-  background: var(--blanco);
+  background: var(--panel);
   border: var(--borde);
   border-radius: var(--radio);
-  box-shadow: var(--sombra);
+  box-shadow: var(--sombra-flotante);
   overflow: hidden;
 }
 
@@ -230,12 +339,16 @@ body {
   gap: 8px;
   padding: 10px 10px;
   border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--tinta);
   font-family: var(--fuente);
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   text-align: left;
+  min-height: 0;
+  transition: background var(--transicion);
 }
 
 .selector-impresora-opcion:hover:not(:disabled) {
@@ -243,7 +356,7 @@ body {
 }
 
 .selector-impresora-opcion.activa {
-  background: var(--panel);
+  background: var(--panel-oscuro);
   font-weight: 700;
 }
 
@@ -270,39 +383,65 @@ body {
 .enlace-lateral {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--radio);
-  color: rgba(255, 255, 255, 0.88);
+  gap: 11px;
+  padding: 11px 14px;
+  border-radius: var(--radio-sm);
+  color: rgba(255, 255, 255, 0.9);
   text-decoration: none;
+  font-family: var(--fuente-titulo);
   font-weight: 600;
-  font-size: 14px;
-  transition: background 0.12s ease;
+  font-size: 13.5px;
+  letter-spacing: 0.2px;
+  transition: background var(--transicion), color var(--transicion);
 }
 
 .enlace-lateral:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.13);
 }
 
 .enlace-lateral.activo {
   background: var(--blanco);
   color: var(--rojo-oscuro);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+/* El ícono de línea del enlace: hereda el color del texto (blanco, o rojo
+   cuando el enlace está activo). */
+.enlace-lateral-icono {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.enlace-lateral-icono svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .enlace-lateral .globo {
   margin-left: auto;
-  background: var(--rojo-accion);
-  color: var(--blanco);
+  background: var(--blanco);
+  color: var(--rojo-oscuro);
   border-radius: 999px;
   padding: 1px 8px;
+  font-family: var(--fuente);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* Cuando el enlace ya está activo (fondo blanco), el globo se invierte. */
+.enlace-lateral.activo .globo {
+  background: var(--rojo-accion);
+  color: var(--blanco);
 }
 
 .contenido {
-  background: var(--panel);
+  background: var(--fondo);
   overflow-y: auto;
-  padding: 24px 28px 48px;
+  padding: 26px 30px 48px;
 }
 
 .encabezado-pagina {
@@ -310,36 +449,41 @@ body {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
   flex-wrap: wrap;
 }
 
 .encabezado-pagina h1 {
-  font-size: 26px;
+  font-family: var(--fuente-titulo);
+  font-size: 27px;
   font-weight: 800;
-  letter-spacing: 0.3px;
+  letter-spacing: -0.2px;
+  color: var(--tinta);
 }
 
 .encabezado-pagina p {
   color: var(--tinta-suave);
   font-size: 13px;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 /* ── Tarjetas y tablas ──────────────────────────────────────────────────── */
 
 .tarjeta {
-  background: var(--blanco);
+  background: var(--panel);
   border: var(--borde);
   border-radius: var(--radio);
-  padding: 18px;
+  padding: 20px;
   margin-bottom: 18px;
+  box-shadow: var(--sombra);
 }
 
 .tarjeta > h2 {
-  font-size: 15px;
+  font-family: var(--fuente-titulo);
+  font-size: 13px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.6px;
   color: var(--rojo);
   margin-bottom: 14px;
 }
@@ -351,16 +495,20 @@ body {
 }
 
 .indicador {
-  background: var(--blanco);
+  background: var(--panel);
   border: var(--borde);
   border-radius: var(--radio);
-  padding: 16px;
+  padding: 18px;
+  box-shadow: var(--sombra);
 }
 
 .indicador .valor {
+  font-family: var(--fuente-titulo);
   font-size: 34px;
   font-weight: 800;
   line-height: 1;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .indicador .etiqueta {
@@ -368,30 +516,40 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.7px;
   color: var(--tinta-suave);
-  margin-top: 6px;
+  margin-top: 7px;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 th {
   text-align: left;
   background: var(--rojo);
   color: var(--blanco);
-  padding: 10px 12px;
-  font-size: 11.5px;
+  padding: 11px 12px;
+  font-family: var(--fuente-titulo);
+  font-size: 11px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.6px;
   position: sticky;
   top: 0;
+  z-index: 1;
+}
+th:first-child {
+  border-top-left-radius: var(--radio-sm);
+}
+th:last-child {
+  border-top-right-radius: var(--radio-sm);
 }
 
 td {
   padding: 10px 12px;
-  border-bottom: 1px solid var(--panel-oscuro);
+  border-bottom: 1px solid var(--borde-color);
   vertical-align: top;
 }
 
@@ -429,21 +587,24 @@ tr:hover td {
 /* ── Controles ──────────────────────────────────────────────────────────── */
 
 button {
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  border: var(--borde);
-  border-radius: var(--radio);
+  font-family: var(--fuente-titulo);
+  font-size: 13.5px;
+  font-weight: 600;
+  /* Por defecto es el botón SECUNDARIO: lo define su contorno (no un relleno),
+     así que su borde tiene que verse (WCAG 1.4.11). */
+  border: var(--contorno);
+  border-radius: var(--radio-sm);
   padding: 10px 16px;
   cursor: pointer;
-  background: var(--panel-claro);
+  background: var(--panel);
   color: var(--tinta);
   min-height: 40px;
-  transition: transform 0.08s ease, filter 0.12s ease;
+  transition: transform 0.08s ease, filter var(--transicion), background var(--transicion),
+    box-shadow var(--transicion);
 }
 
 button:hover:not(:disabled) {
-  filter: brightness(0.96);
+  background: var(--panel-claro);
 }
 
 button:active:not(:disabled) {
@@ -455,19 +616,38 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* Botones RELLENOS: los define el color + la sombra, sin aro. */
+button.primario,
+button.peligro,
+button.rojo {
+  border: none;
+  color: var(--blanco);
+  box-shadow: var(--sombra-boton);
+}
+
 button.primario {
   background: var(--verde);
   color: var(--negro);
 }
+button.primario:hover:not(:disabled) {
+  background: var(--verde);
+  filter: brightness(0.96);
+}
 
 button.peligro {
   background: var(--rojo-accion);
-  color: var(--blanco);
+}
+button.peligro:hover:not(:disabled) {
+  background: var(--rojo-accion);
+  filter: brightness(0.96);
 }
 
 button.rojo {
-  background: var(--rojo);
-  color: var(--blanco);
+  background: var(--rojo-boton);
+}
+button.rojo:hover:not(:disabled) {
+  background: var(--rojo-boton);
+  filter: brightness(0.96);
 }
 
 button.chico {
@@ -479,22 +659,36 @@ button.chico {
 input,
 select,
 textarea {
-  font-family: inherit;
+  font-family: var(--fuente);
   font-size: 14px;
-  border: var(--borde);
-  border-radius: var(--radio);
+  /* `contorno`, no `borde`: un campo es un control y su límite tiene que verse. */
+  border: var(--contorno);
+  border-radius: var(--radio-sm);
   padding: 10px 12px;
-  background: var(--blanco);
+  background: var(--panel);
   color: var(--tinta);
   width: 100%;
   min-height: 42px;
+  transition: border-color var(--transicion), box-shadow var(--transicion);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--tinta-tenue);
+}
+
+input:hover:not(:disabled):not(:focus),
+select:hover:not(:disabled):not(:focus),
+textarea:hover:not(:disabled):not(:focus) {
+  border-color: var(--tinta-tenue);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid var(--azul);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--azul);
+  box-shadow: 0 0 0 3px rgba(26, 92, 184, 0.22);
 }
 
 label {
@@ -504,7 +698,7 @@ label {
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--tinta-suave);
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .campo {
@@ -529,37 +723,53 @@ label {
   flex-wrap: wrap;
 }
 
+/* Foco accesible para cualquier control que no sea campo de texto (enlaces,
+   botones, filas clickeables): un aro de teclado, sólo cuando se navega con él. */
+a:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 2px;
+  border-radius: var(--radio-sm);
+}
+
 /* ── Pastillas y avisos ─────────────────────────────────────────────────── */
 
 .pastilla {
   display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
+  padding: 3px 11px;
+  border-radius: var(--radio-pastilla);
+  font-family: var(--fuente-titulo);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.3px;
   color: var(--blanco);
+  background: var(--tinta-tenue); /* defensivo: una pastilla sin modificador cae en gris legible, no en letra blanca invisible sobre la tarjeta */
   white-space: nowrap;
 }
 
 .pastilla.gris { background: var(--tinta-tenue); }
-.pastilla.verde { background: var(--verde-oscuro); }
+/* Verde con letra NEGRA (no blanca): blanco sobre #009B40 da 3,64:1 y no pasa
+   el 4,5 de la WCAG; el negro da 5,43:1. Igual que la ámbar. */
+.pastilla.verde { background: var(--verde-oscuro); color: var(--negro); }
 .pastilla.roja { background: var(--rojo-accion); }
 .pastilla.ambar { background: var(--ambar); color: var(--negro); }
 .pastilla.azul { background: var(--azul); }
 
 .aviso {
   border-left: 4px solid var(--azul);
-  background: rgba(29, 111, 224, 0.1);
-  padding: 12px 14px;
-  border-radius: var(--radio);
+  background: rgba(26, 92, 184, 0.09);
+  padding: 12px 15px;
+  border-radius: var(--radio-sm);
   margin-bottom: 16px;
   font-size: 13.5px;
+  color: var(--tinta);
 }
 
-.aviso.error { border-color: var(--rojo-accion); background: rgba(224, 27, 36, 0.1); }
-.aviso.exito { border-color: var(--verde-oscuro); background: rgba(0, 200, 83, 0.12); }
-.aviso.atencion { border-color: var(--ambar); background: rgba(245, 165, 36, 0.14); }
+.aviso.error { border-color: var(--rojo-accion); background: rgba(198, 36, 36, 0.09); }
+.aviso.exito { border-color: var(--verde-oscuro); background: rgba(0, 155, 64, 0.1); }
+.aviso.atencion { border-color: var(--ambar); background: rgba(245, 165, 36, 0.13); }
 
 /* ── Clientes a confirmar ─────────────────────────────────────────────────── */
 .confirmar-grilla {
@@ -578,11 +788,12 @@ label {
   background: rgba(245, 165, 36, 0.1);
   border: var(--borde);
   border-radius: var(--radio);
-  padding: 14px;
+  padding: 15px;
 }
 .confirmar-accion input { width: 100%; }
 .confirmar-rotulo {
-  font-weight: 800;
+  font-family: var(--fuente-titulo);
+  font-weight: 700;
   font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -614,12 +825,12 @@ label {
   left: 0;
   right: 0;
   z-index: 20;
-  background: var(--blanco, #fff);
+  background: var(--panel);
   border: var(--borde);
-  border-radius: var(--radio);
+  border-radius: var(--radio-sm);
   max-height: 220px;
   overflow-y: auto;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--sombra-flotante);
 }
 .sugerencias-dir li { margin: 0; }
 .sugerencias-dir button {
@@ -628,13 +839,14 @@ label {
   text-align: left;
   background: none;
   border: none;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid var(--borde-color);
   border-radius: 0;
-  padding: 8px 10px;
+  padding: 9px 11px;
   cursor: pointer;
-  color: var(--tinta, #111);
+  color: var(--tinta);
+  min-height: 0;
 }
-.sugerencias-dir button:hover { background: rgba(0, 0, 0, 0.06); }
+.sugerencias-dir button:hover { background: var(--panel-claro); }
 .sugerencias-dir strong { display: block; font-size: 14px; }
 .sugerencias-dir small { color: var(--tinta-tenue); font-size: 12px; }
 
@@ -644,19 +856,22 @@ label {
   height: 100%;
   display: grid;
   place-items: center;
-  background: var(--rojo);
+  /* El lienzo claro de la marca, con un halo rojo muy tenue para dar centro. */
+  background: radial-gradient(1200px 600px at 50% -10%, rgba(179, 15, 15, 0.08), transparent 60%),
+    var(--fondo);
 }
 
 .ingreso form {
   background: var(--panel);
   border: var(--borde);
-  border-radius: var(--radio);
-  padding: 34px;
+  border-radius: var(--radio-lg);
+  padding: 36px;
   width: min(420px, 90vw);
-  box-shadow: var(--sombra);
+  box-shadow: var(--sombra-flotante);
 }
 
 .ingreso h1 {
+  font-family: var(--fuente-titulo);
   text-align: center;
   font-size: 26px;
   font-weight: 800;
@@ -664,7 +879,7 @@ label {
 }
 
 /* El logo va sobre blanco: tiene el texto en negro y está hecho para fondo
-   claro. Si el panel algún día se oscurece, este recuadro lo sigue sosteniendo. */
+   claro. La chapa blanca lo sostiene sobre cualquier lienzo. */
 .ingreso .logo {
   display: block;
   width: min(260px, 70%);
@@ -696,6 +911,7 @@ label {
   border: var(--borde);
   border-radius: var(--radio);
   overflow: hidden;
+  box-shadow: var(--sombra);
 }
 
 .marcador-vendedor {
@@ -723,6 +939,25 @@ label {
 .hoja-impresion td {
   border: 1px solid var(--negro);
   padding: 4px 6px;
+}
+/* En la hoja impresa las cabeceras no van en rojo ni redondeadas: tinta sobre
+   gris, que es lo que lee bien en papel (ver @media print). */
+.hoja-impresion th {
+  border-radius: 0;
+}
+
+/* ── Fila de tabla seleccionada (la ficha que está abierta) ─────────────── */
+tr.fila-activa td {
+  background: var(--panel-oscuro);
+}
+
+/* ── Rótulo de grupo: NO es un label de campo, así que sin mayúsculas y un
+   punto más grande, para que se lea como encabezado de sección. ──────────── */
+.etiqueta-grupo {
+  text-transform: none;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--tinta);
 }
 
 @media print {
@@ -752,9 +987,15 @@ label {
     overflow: visible;
   }
 
+  .tarjeta {
+    box-shadow: none;
+    border: 1px solid #000;
+  }
+
   .hoja-impresion {
     border: none;
     padding: 0;
+    box-shadow: none;
   }
 
   .hoja-impresion th {
@@ -787,9 +1028,9 @@ label {
   margin-bottom: 24px;
   background: #0b0b0b;
   color: #d7d7d7;
-  border: var(--borde);
+  border: 1px solid #2a2a2a;
   border-radius: var(--radio);
-  box-shadow: var(--sombra);
+  box-shadow: var(--sombra-flotante);
   display: flex;
   flex-direction: column;
   font-family: Consolas, 'Courier New', monospace;
@@ -819,6 +1060,7 @@ label {
   color: #d7d7d7;
   font-family: inherit;
   font-size: inherit;
+  min-height: 0;
 }
 
 /* El veredicto de dónde se emitió la nota. Sale de una consulta aparte, así

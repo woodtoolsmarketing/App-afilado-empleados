@@ -1,16 +1,18 @@
 /**
  * Sistema de diseño de WoodTools.
  *
- * Los colores salen de la identidad de la marca y de los mockups: fondo rojo
- * intenso, panel gris claro con borde negro marcado, y verde sólo para la
- * acción principal que hace avanzar al usuario.
+ * Lienzo cálido casi blanco, tarjetas blancas que se despegan con una sombra
+ * suave, y el rojo de la marca como ACENTO —botones de menú, totales,
+ * pastillas— en vez de como pared. El verde queda para la acción principal que
+ * hace avanzar al usuario.
  *
- * Es la única fuente de verdad de color y tipografía: la app móvil y el panel
- * de escritorio consumen estos mismos tokens para que no se desincronicen.
+ * Es la única fuente de verdad de color y tipografía: la app móvil y las
+ * plantillas de impresión consumen estos tokens. El panel de escritorio tiene
+ * su propia copia en su CSS.
  */
 
 /**
- * La paleta clara: la de siempre, la de los mockups.
+ * La paleta clara: el lienzo claro.
  *
  * Se sigue llamando `colores` porque es el nombre que usa todo el sistema —el
  * panel de escritorio, las plantillas de impresión y las 34 pantallas de la
@@ -20,32 +22,48 @@
  */
 export const colores = {
   /**
-   * El fondo de la pantalla.
+   * El lienzo de la pantalla: el papel sobre el que se apoya todo.
    *
-   * Estaba escrito como `rojo` en todos lados, y ahí se mezclaban dos trabajos
-   * distintos: el rojo de la marca —el de una pastilla, el de un renglón
-   * destacado, el del reloj de arena mientras carga— y el color del papel
-   * sobre el que se apoya todo. Con el tema oscuro dejan de poder ser lo
-   * mismo: el fondo se va al negro y el acento tiene que ACLARARSE para que se
-   * siga viendo. Un solo token no puede ir para los dos lados.
+   * Un blanco cálido, no el rojo de antes. El rojo de la marca sigue estando
+   * —botones de menú, pastillas, totales, el reloj de arena mientras carga—
+   * pero como ACENTO sobre el lienzo, no como pared. Separar el papel del
+   * acento es lo que deja respirar la pantalla, y lo que permite que el tema
+   * oscuro lleve el lienzo al casi negro sin perder el rojo (que ahí se aclara
+   * para seguir leyéndose). Un solo token no podía ir para los dos lados.
    */
-  fondo: '#B30F0F',
+  fondo: '#F3EEEC',
 
   /**
-   * El borde negro marcado, que es parte de la identidad de los mockups.
+   * El borde de las superficies: un filo tenue, no el negro marcado de antes.
    *
-   * Aparte de `negro` por la misma razón: en el tema oscuro un borde negro
-   * sobre un panel casi negro no separa nada, así que ahí se aclara. Pero
-   * `negro` también es el color de la LETRA sobre el botón verde, y esa letra
-   * tiene que seguir siendo negra en los dos temas.
+   * Las tarjetas se despegan del lienzo con una sombra suave, así que el borde
+   * ya no tiene que gritar: alcanza con un hilo para rematar el canto. Aparte
+   * de `negro` porque `negro` es la LETRA sobre el botón verde —que sigue
+   * siendo negra en los dos temas—; esto es un contorno. En el tema oscuro se
+   * aclara: un borde oscuro sobre un panel oscuro no separa nada.
    */
-  borde: '#0A0A0A',
+  borde: '#E1D7D3',
+
+  /**
+   * El contorno de los CONTROLES: campos de texto, casillas, el botón secundario.
+   *
+   * Distinto de `borde`, y la diferencia es de accesibilidad, no de gusto. Una
+   * tarjeta se despega del lienzo con la sombra y le alcanza un hilo; un campo
+   * de texto es un control y su límite TIENE que verse. La WCAG 2.2 (1.4.11)
+   * pide 3:1 para el borde de un control, y el hilo de `borde` —#E1D7D3 sobre un
+   * campo blanco— da 1,4:1: un canto que bajo el sol, que es donde el vendedor
+   * mira la pantalla, desaparece. Este gris medio da 3,8:1 sobre el blanco: se
+   * ve dónde se toca sin volver a la jaula de bordes negros de antes. En el tema
+   * oscuro el borde del panel ya es un gris visible, así que ahí `contorno` y
+   * `borde` coinciden.
+   */
+  contorno: '#8D817C',
 
   /** Rojo institucional. El acento: pastillas, totales, el indicador de carga. */
   rojo: '#B30F0F',
   rojoOscuro: '#8A0B0B',
-  rojoClaro: '#D42222',
-  /** Rojo de los botones del menú, un punto más profundo que el fondo. */
+  rojoClaro: '#CE3A2E',
+  /** Rojo de los botones del menú, un punto más profundo, con letra blanca encima. */
   rojoBoton: '#A00D0D',
 
   /**
@@ -59,30 +77,42 @@ export const colores = {
    */
   rojoSolido: '#B30F0F',
 
-  /** Gris del panel central. */
-  panel: '#DCDCDC',
-  panelClaro: '#ECECEC',
-  panelOscuro: '#C4C4C4',
+  /** Superficies: la tarjeta, los renglones dentro de ella, los separadores. */
+  panel: '#FFFFFF',
+  panelClaro: '#FAF6F5',
+  panelOscuro: '#EBE3E0',
 
-  /** Campos de formulario. */
-  campo: '#D5D5D5',
+  /** Campos de formulario: blancos, definidos por el `contorno` (un gris que se ve). */
+  campo: '#FFFFFF',
   campoBlanco: '#FFFFFF',
 
   negro: '#0A0A0A',
-  tinta: '#141414',
-  tintaSuave: '#4A4A4A',
-  tintaTenue: '#7A7A7A',
+  tinta: '#221C1B',
+  tintaSuave: '#5B524F',
+  tintaTenue: '#6C625E',
   blanco: '#FFFFFF',
 
   /** Verde de "INICIAR SESIÓN" / "CONTINUAR" / "SÍ". */
   verde: '#00C853',
   verdeOscuro: '#009B40',
-  /** Rojo del botón "NO", más saturado que el fondo para que se distinga. */
-  rojoAccion: '#E01B24',
+  /**
+   * Rojo del botón "NO" y de los errores. Más saturado que el fondo para que se
+   * distinga. Un punto más oscuro que el #E01B24 de antes: como texto de alerta
+   * sobre el lienzo cálido ese daba 4,2:1 (no llegaba al 4,5 que pide la WCAG) y
+   * el blanco sobre el botón "NO" quedaba justo; este #C62424 sube a 4,96:1 como
+   * texto y a 5,7:1 el blanco encima.
+   */
+  rojoAccion: '#C62424',
 
   ambar: '#F5A524',
   ambarOscuro: '#B87A12',
-  azul: '#1D6FE0',
+  /**
+   * El azul de los enlaces y del foco. Un punto más oscuro que el #1D6FE0 de
+   * antes: el enlace "Olvidé mi contraseña" sobre el lienzo cálido daba 4,15:1
+   * —no pasa—; este #1A5CB8 da 5,6:1. Sigue siendo claramente azul (convención
+   * de enlace) y como borde de foco sobra el 3:1.
+   */
+  azul: '#1A5CB8',
 
   /** Estados de parada. */
   estadoPendiente: '#7A7A7A',
@@ -140,41 +170,46 @@ export const espaciado = {
 
 export const radios = {
   nulo: 0,
-  sm: 6,
-  md: 10,
-  base: 14,
-  lg: 20,
+  sm: 12,
+  md: 16,
+  base: 20,
+  lg: 28,
   pastilla: 999,
 } as const
 
 export const bordes = {
-  /** El borde negro marcado es parte de la identidad visual de los mockups. */
-  marcado: 2.5,
-  medio: 1.5,
+  /** El filo que remata las superficies. Fino: la separación la da la sombra. */
+  marcado: 1.25,
+  medio: 1,
   fino: 1,
 } as const
 
+/**
+ * Sombras suaves y difusas: separan las superficies del lienzo sin encerrarlas
+ * en una caja. Son el reemplazo del borde negro marcado de antes —lo que antes
+ * recortaba con una línea dura ahora lo despega con luz—.
+ */
 export const sombras = {
   panel: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 3,
   },
   boton: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 2,
   },
   flotante: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.35,
-    shadowRadius: 22,
-    elevation: 14,
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.16,
+    shadowRadius: 36,
+    elevation: 12,
   },
 } as const
 
@@ -247,6 +282,14 @@ export const paletaOscura: Paleta = {
    * contorno; un punto más claro y la pantalla se llena de jaulas grises.
    */
   borde: '#807576',
+
+  /**
+   * El contorno de los controles (ver la paleta clara). En el oscuro el borde
+   * del panel ya es un gris que se ve —ese mismo 3,2-4,3:1 calculado arriba—,
+   * así que el campo y la tarjeta pueden compartir valor: no hace falta un gris
+   * aparte para que el límite del control se distinga.
+   */
+  contorno: '#807576',
 
   /**
    * El acento se aclara por lo mismo. El #B30F0F de la marca sobre el panel
