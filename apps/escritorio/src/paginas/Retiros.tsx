@@ -4,8 +4,10 @@ import { useState } from 'react'
 
 import {
   aprobarRetiro,
+  codigosRenglonRetiro,
   rechazarRetiro,
   retirosParaAprobar,
+  textoRenglonRetiro,
   type NotaDeRetiro,
   type RetiroPanel,
 } from '../servicios/retiros'
@@ -14,12 +16,14 @@ import { MiFirma } from '../componentes/MiFirma'
 /**
  * "Retiros a autorizar" (#2)
  *
- * Lo ve quien autoriza retiros (hoy Ariel, gateado por `aprueba_retiros` en App).
- * Cuando un vendedor marca una nota como "se retira el día de hoy", aparece acá
- * con sus ítems. Se autoriza —la nota sale con la firma y va a la cola de la
- * oficina— o se rechaza con un motivo que el vendedor ve en sus pendientes.
+ * La lista de retiros ("se retira el día de hoy") que esperan autorización.
+ * Quien firma (`aprueba_retiros`) la ve con acciones: autoriza —la nota sale con
+ * su firma y va a la cola de la oficina— o rechaza con un motivo que el vendedor
+ * ve en sus pendientes, y carga su firma desde acá. Quien sólo tiene `ve_retiros`
+ * (#27/#77) la ve en SÓLO LECTURA, para seguimiento: sin firma ni botones (y el
+ * backend igual gatea aprobar/rechazar por `aprueba_retiros`).
  */
-export function PaginaRetiros() {
+export function PaginaRetiros({ soloLectura = false }: { soloLectura?: boolean }) {
   const cliente = useQueryClient()
   const { data, isLoading, error } = useQuery({
     queryKey: ['retiros-panel'],
@@ -48,24 +52,35 @@ export function PaginaRetiros() {
   const retiros = data ?? []
 
   return (
-    <div className="pagina">
-      <header className="pagina-titulo">
-        <h1>Retiros a autorizar {retiros.length > 0 ? <span className="globo">{retiros.length}</span> : null}</h1>
-        <p className="subtitulo">
-          "Se retira el día de hoy": autorizá (sale con tu firma y va a la cola de la oficina) o rechazá con un motivo.
-        </p>
+    <>
+      <header className="encabezado-pagina">
+        <div>
+          <h1>
+            Retiros a autorizar{' '}
+            {retiros.length > 0 ? <span className="globo">{retiros.length}</span> : null}
+          </h1>
+          <p>
+            {soloLectura
+              ? 'Los retiros marcados “se retira el día de hoy” que esperan autorización. Los aprueba o rechaza quien firma; acá los ves para seguimiento.'
+              : '“Se retira el día de hoy”: autorizá (sale con tu firma y va a la cola de la oficina) o rechazá con un motivo.'}
+          </p>
+        </div>
       </header>
 
       {/* Cada aprobador carga/cambia su propia firma desde acá (se guarda en su
-          perfil y se estampa en las notas que autoriza). */}
-      <div style={{ marginBottom: 16 }}>
-        <MiFirma />
-      </div>
+          perfil y se estampa en las notas que autoriza). Quien sólo mira no firma. */}
+      {!soloLectura && (
+        <div style={{ marginBottom: 16 }}>
+          <MiFirma />
+        </div>
+      )}
 
       {isLoading ? (
-        <p>Buscando retiros…</p>
+        <p className="vacio">Buscando retiros…</p>
       ) : error ? (
-        <p style={{ color: 'var(--rojo, #c0392b)' }}>No pudimos consultar los retiros. Revisá la conexión.</p>
+        <div className="aviso error" role="alert">
+          No pudimos consultar los retiros. Revisá la conexión.
+        </div>
       ) : retiros.length === 0 ? (
         <p className="vacio">No hay retiros esperando autorización.</p>
       ) : (
@@ -74,6 +89,7 @@ export function PaginaRetiros() {
             <TarjetaRetiro
               key={r.retiro_id}
               retiro={r}
+              soloLectura={soloLectura}
               alAprobar={() => aprobar.mutate(r.retiro_id)}
               alRechazar={(motivo) => rechazar.mutate({ retiroId: r.retiro_id, motivo })}
               ocupado={
@@ -84,17 +100,19 @@ export function PaginaRetiros() {
           ))}
         </div>
       )}
-    </div>
+    </>
   )
 }
 
 function TarjetaRetiro({
   retiro,
+  soloLectura,
   alAprobar,
   alRechazar,
   ocupado,
 }: {
   retiro: RetiroPanel
+  soloLectura: boolean
   alAprobar: () => void
   alRechazar: (motivo: string) => void
   ocupado: boolean
@@ -128,7 +146,10 @@ function TarjetaRetiro({
         ))}
       </div>
 
-      {rechazando ? (
+      {/* Las acciones son sólo para quien autoriza; el que mira (ve_retiros) no
+          las ve, y el backend igual gatea aprobar/rechazar por aprueba_retiros. */}
+      {!soloLectura &&
+        (rechazando ? (
         <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <textarea
             value={motivo}
@@ -171,7 +192,7 @@ function TarjetaRetiro({
             ✕ Rechazar
           </button>
         </div>
-      )}
+        ))}
     </div>
   )
 }
@@ -193,11 +214,9 @@ function NotaRevision({ nota }: { nota: NotaDeRetiro }) {
                 <td style={{ padding: '2px 6px', whiteSpace: 'nowrap', color: 'var(--tinta-suave, #555)' }}>
                   {it.cantidad != null && it.cantidad !== '' ? `${it.cantidad}×` : ''}
                 </td>
-                <td style={{ padding: '2px 6px' }}>
-                  {it.detalle || [it.servicio, it.herramienta].filter(Boolean).join(' ') || '—'}
-                </td>
+                <td style={{ padding: '2px 6px' }}>{textoRenglonRetiro(it)}</td>
                 <td style={{ padding: '2px 6px', whiteSpace: 'nowrap', color: 'var(--tinta-tenue, #888)' }}>
-                  {it.codigo_computo || ''}
+                  {codigosRenglonRetiro(it)}
                 </td>
               </tr>
             ))}

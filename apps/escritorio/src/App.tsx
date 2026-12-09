@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { ClaveFuncionPanel, RolUsuario } from '@woodtools/compartido'
 
 import { supabase } from './nucleo/supabase'
+import { retirosParaAprobar } from './servicios/retiros'
 import { Icono, type NombreIcono } from './componentes/Iconos'
 import { IndicadorDolar } from './componentes/IndicadorDolar'
 import { ReportarProblema } from './componentes/ReportarProblema'
@@ -35,6 +36,7 @@ import { PaginaModificacionesClientes } from './paginas/ModificacionesClientes'
 import { PaginaNotasPedido } from './paginas/NotasPedido'
 import { PaginaProblemas } from './paginas/Problemas'
 import { PaginaRetiros } from './paginas/Retiros'
+import { PaginaHistorialRetiros } from './paginas/HistorialRetiros'
 import { PaginaRolMaestro } from './paginas/RolMaestro'
 import { PaginaRolesDeVisita } from './paginas/RolesDeVisita'
 import { PaginaStock } from './paginas/Stock'
@@ -104,6 +106,7 @@ export function App() {
         veReporteTiempos={!!sesion.perfil.ve_reporte_tiempos}
         ve27o12={ve27o12}
         apruebaRetiros={!!sesion.perfil.aprueba_retiros}
+        veRetiros={!!sesion.perfil.ve_retiros}
         alSalir={sesion.salir}
       />
 
@@ -121,9 +124,31 @@ export function App() {
             path="/backup"
             element={sesion.esAdmin ? <PaginaBackup /> : <Navigate to="/" replace />}
           />
+          {/* Retiros pendientes de autorización. Quien firma (aprueba_retiros)
+              los aprueba/rechaza; quien sólo tiene `ve_retiros` (#27 y #77) los
+              ve en SÓLO LECTURA, para seguimiento. */}
           <Route
             path="/retiros"
-            element={sesion.perfil.aprueba_retiros ? <PaginaRetiros /> : <Navigate to="/" replace />}
+            element={
+              sesion.perfil.aprueba_retiros || sesion.perfil.ve_retiros ? (
+                <PaginaRetiros soloLectura={!sesion.perfil.aprueba_retiros} />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
+          />
+          {/* Historial de retiros autorizados: mismo público que los pendientes
+              (quien autoriza + los usuarios con `ve_retiros`). No entra al
+              catálogo de permisos (es por usuario, no por rol). */}
+          <Route
+            path="/historial-retiros"
+            element={
+              sesion.perfil.aprueba_retiros || sesion.perfil.ve_retiros ? (
+                <PaginaHistorialRetiros />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
           />
           {/* La cola de pedidos de edición de clientes: sólo el admin aprueba. */}
           <Route
@@ -235,6 +260,7 @@ function BarraLateral({
   veReporteTiempos,
   ve27o12,
   apruebaRetiros,
+  veRetiros,
   alSalir,
 }: {
   nombre: string
@@ -244,6 +270,7 @@ function BarraLateral({
   veReporteTiempos: boolean
   ve27o12: boolean
   apruebaRetiros: boolean
+  veRetiros: boolean
   alSalir: () => void
 }) {
   // El globo rojo sobre "Usuarios" es lo que hace que las altas pendientes no
@@ -283,15 +310,15 @@ function BarraLateral({
     refetchInterval: 30_000,
   })
 
-  // #2: cuántos retiros esperan la firma de quien autoriza. Sólo se consulta si
-  // este perfil autoriza (la RPC devuelve [] para el resto igual).
+  // #2: cuántos retiros esperan autorización. Va por la consulta directa (no la
+  // RPC `retiros_para_aprobar`, que está gateada por `aprueba_retiros` y le
+  // devolvería [] a quien sólo mira): así el globo también le aparece a los que
+  // ven los retiros en sólo lectura (`ve_retiros`, #27/#77). La RLS igual sólo
+  // deja leer notas ajenas a la oficina/admin, que es quien ve esta barra.
   const { data: retirosPend } = useQuery({
     queryKey: ['retiros-para-aprobar-count'],
-    queryFn: async () => {
-      const { data } = await supabase.rpc('retiros_para_aprobar')
-      return Array.isArray(data) ? data.length : 0
-    },
-    enabled: apruebaRetiros,
+    queryFn: async () => (await retirosParaAprobar()).length,
+    enabled: apruebaRetiros || veRetiros,
     refetchInterval: 30_000,
   })
 
@@ -469,10 +496,11 @@ function BarraLateral({
     soloAdmin?: boolean
     soloReporteTiempos?: boolean
     solo27o12?: boolean
-    soloApruebaRetiros?: boolean
+    soloRetiros?: boolean
   }> = [
     { a: '/', icono: 'tablero', texto: 'Tablero' },
-    { a: '/retiros', icono: 'retiros', texto: 'Retiros a autorizar', globo: retirosPend, soloApruebaRetiros: true },
+    { a: '/retiros', icono: 'retiros', texto: 'Retiros a autorizar', globo: retirosPend, soloRetiros: true },
+    { a: '/historial-retiros', icono: 'historial', texto: 'Historial de retiros', soloRetiros: true },
     { a: '/reporte-tiempos', icono: 'reporte-tiempos', texto: 'Reporte de tiempos', soloReporteTiempos: true },
     { a: '/ventas/datos-tecnicos', icono: 'datos-tecnicos', texto: 'Cargar datos técnicos', permiso: 'panel_ventas_datos_tecnicos' },
     { a: '/ventas/reporte-tecnico', icono: 'reporte-tecnico', texto: 'Reporte técnico', permiso: 'panel_ventas_reporte_tecnico' },
@@ -508,8 +536,8 @@ function BarraLateral({
         ? veReporteTiempos
         : e.solo27o12
           ? ve27o12
-          : e.soloApruebaRetiros
-            ? apruebaRetiros
+          : e.soloRetiros
+            ? apruebaRetiros || veRetiros
             : e.permiso
               ? puedeVer(e.permiso)
               : true,

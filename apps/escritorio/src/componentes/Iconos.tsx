@@ -37,6 +37,7 @@ export type NombreIcono =
   | 'permisos'
   | 'actualizaciones'
   | 'retiros'
+  | 'historial'
   | 'reporte-tiempos'
   | 'backup'
   | 'stock'
@@ -236,6 +237,13 @@ const TRAZOS: Record<NombreIcono, JSX.Element> = {
     <>
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+    </>
+  ),
+  historial: (
+    <>
+      <path d="M3 3v5h5" />
+      <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8" />
+      <polyline points="12 7 12 12 15.5 14" />
     </>
   ),
   'reporte-tiempos': (

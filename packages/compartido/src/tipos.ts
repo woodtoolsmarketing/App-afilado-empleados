@@ -376,6 +376,15 @@ export interface Perfil {
    * MEDICIÓN de tiempos corre para todos; este flag sólo abre el REPORTE.
    */
   ve_reporte_tiempos: boolean
+  /**
+   * Si en el panel ve el área de retiros (#2) en SÓLO LECTURA: los pendientes
+   * "a autorizar" y el historial de autorizados, sin poder aprobar/rechazar ni
+   * firmar. Permiso por usuario (no por rol: hay varios admins y esto lo ven
+   * sólo algunos; admin "ve todo" en el catálogo de funciones, así que por rol
+   * no se podría distinguir a estos admins de los demás). Quien autoriza retiros
+   * (`aprueba_retiros`) ve todo igual, con las acciones.
+   */
+  ve_retiros: boolean
   telefono: string | null
   foto_url: string | null
   origen_lat: number | null
