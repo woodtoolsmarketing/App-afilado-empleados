@@ -292,6 +292,17 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
   const agendarPorDefecto = form.motivo_no_visita === 'cliente_ausente' || form.sin_pedido
   const agendarVolver = agendarElegido ?? agendarPorDefecto
 
+  // Congelar el default del tilde cuando el bloque aparece: sembramos
+  // `agendarElegido` con el default del caso que lo disparó. Sin esto `agendarVolver`
+  // seguía el default REACTIVO y editar el TIPO de visita lo prendía/apagaba solo —en
+  // particular: marcar "no tenía nada" (default prendido), dejarlo puesto, y después
+  // corregir a "retiré/entregué" APAGABA el tilde y perdía EN SILENCIO el agendado que
+  // el vendedor había dejado—. Ya sembrado, sólo cambia si el vendedor lo toca, y el
+  // tilde sigue visible y editable.
+  useEffect(() => {
+    if (ofrecerAgendar) setAgendarElegido((prev) => (prev === null ? agendarPorDefecto : prev))
+  }, [ofrecerAgendar, agendarPorDefecto])
+
   /**
    * Sobre el estado anterior, no sobre la copia del render.
    *
@@ -1094,6 +1105,14 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
               deshabilitado={ocupado}
               alTocar={() => {
                 guardarBorradorDeVisita(paradaId, form, escritaAMano.current)
+                // Apagar el agendado del PARTE al ir a hacer la nota: la nota tiene su
+                // propio "AGENDAR LA VISITA PARA ESE DÍA". Si el vendedor crea la nota
+                // (que agenda), el parte no agenda una SEGUNDA visita. El bloque del
+                // parte se esconde cuando hay nota, pero `resumenDeNotas` es una consulta
+                // de red y al volver con mala señal puede llegar vieja ([]): con el tilde
+                // en OFF, aunque el bloque reaparezca, guardar el parte no agenda de más.
+                // Si cancela la nota, el bloque sigue visible y puede volver a tildarlo.
+                setAgendarElegido(false)
                 // Lo que se tildó en el parte pre-selecciona el servicio en la
                 // nota: vendió → venta, retiró afilado → afilado. Entregó y otras
                 // quedan como estaban (no mapean a un servicio).
