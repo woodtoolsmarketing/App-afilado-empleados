@@ -118,6 +118,11 @@ export function PaginaNotasPedido({
   const [anulando, setAnulando] = useState<NotaFila | null>(null)
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Notas tildadas para imprimir en LOTE (varias juntas en un solo trabajo),
+  // para el vendedor que no puede llegar a la oficina. Guarda ids: la selección
+  // sobrevive a la búsqueda por texto; sólo se opera sobre las que de verdad
+  // están cargadas y son imprimibles (ver `seleccionadas`).
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set())
 
   // Lista de vendedores para el filtro (los que hacen calle).
   const { data: vendedores } = useQuery({
@@ -240,6 +245,118 @@ export function PaginaNotasPedido({
   })
 
   /**
+   * Imprimir VARIAS notas juntas, en un solo trabajo de impresión.
+   *
+   * Es para el vendedor que no puede llegar a la oficina: la oficina tilda sus
+   * notas y se las imprime todas de una. Arma UN documento con el original y el
+   * duplicado de cada nota (cada copia en su hoja, igual que la reimpresión de a
+   * una) y lo manda por la impresora del usuario (o la de la oficina).
+   *
+   * Si la impresora CONFIRMA el trabajo, las que estaban PENDIENTES quedan
+   * selladas como impresas —vía `sellar_notas_impresas`, admin + administración—
+   * igual que cuando el vendedor las imprime del teléfono: así no siguen
+   * colgadas en "pendientes de imprimir" ni se reimprimen por error. Un "se
+   * mandó pero no confirmó" NO sella nada (puede que el papel no haya salido).
+   */
+  const imprimirLote = useMutation({
+    mutationFn: async (notas: NotaFila[]) => {
+      if (!window.woodtools?.imprimirDocumento) {
+        throw new Error('La impresión funciona sólo desde el programa de escritorio.')
+      }
+      if (notas.length === 0) throw new Error('No hay notas para imprimir.')
+
+      // Cada nota completa, con sus renglones, como en la reimpresión de a una.
+      const filas = await Promise.all(
+        notas.map(async (n) => {
+          const { data, error: err } = await supabase
+            .from('notas_pedido')
+            .select(
+              '*, items:notas_pedido_items(*),' +
+                ' vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo, codigo_vendedor),' +
+                ' direccion:direcciones!notas_pedido_direccion_id_fkey(etiqueta, principal)',
+            )
+            .eq('id', n.id)
+            .single()
+          if (err) throw err
+          return data as unknown as Record<string, unknown>
+        }),
+      )
+
+      // Un solo documento con todas: original + duplicado de cada nota (con logo
+      // si es factura). `generarDocumentoImpresion` ya mete cada copia en su
+      // propia hoja, así que sale como un trabajo de impresión único.
+      const paginas = filas.flatMap((fila) => {
+        const imprimible = notaImprimibleDesdeFila(fila)
+        const conLogo = fila.tipo_nota === 'factura'
+        const copias: OpcionesImpresion[] = [
+          { copia: 'original', conLogo },
+          { copia: 'duplicado', conLogo },
+        ]
+        return copias.map((o) => ({ nota: imprimible, opciones: o }))
+      })
+      const html = generarDocumentoImpresion(paginas)
+      const impresora = await obtenerImpresoraDeUsuario()
+      const salida = await window.woodtools.imprimirDocumento(html, impresora)
+
+      // Sólo si CONFIRMÓ el trabajo se sellan las pendientes (igual criterio que
+      // el teléfono). El sellado puede fallar solo —se imprimió bien pero la red
+      // se cayó al marcarlas—: eso NO es un error de impresión (no reimprime),
+      // se avisa y siguen pendientes.
+      let selladas = 0
+      let selladoFallo = false
+      if (salida.impreso) {
+        const idsPendientes = notas.filter((n) => n.estado === 'pendiente').map((n) => n.id)
+        if (idsPendientes.length > 0) {
+          try {
+            const { data, error: err } = await supabase.rpc('sellar_notas_impresas', {
+              p_ids: idsPendientes,
+            })
+            if (err) throw err
+            selladas = (data as number | null) ?? 0
+          } catch {
+            selladoFallo = true
+          }
+        }
+      }
+      return { salida, total: notas.length, selladas, selladoFallo }
+    },
+    onSuccess: ({ salida, total, selladas, selladoFallo }) => {
+      setError(null)
+      void cliente.invalidateQueries({ queryKey: ['notas-pedido-panel'] })
+      void cliente.invalidateQueries({ queryKey: ['notas-sin-cliente-count'] })
+      const cuantas = `${total} nota${total === 1 ? '' : 's'}`
+      if (salida.impreso) {
+        // El papel salió: se limpia la selección.
+        setElegidas(new Set())
+        if (selladoFallo) {
+          // El papel SÍ salió pero el sellado falló (red/sesión). No se promete
+          // un "reintentá" fácil: Administración no tiene sellado-sólo, así que
+          // la vía real es reimprimirlas (vuelve a salir papel) o que un
+          // administrador las marque a mano. Se dice tal cual, sin mentir.
+          setMensaje(
+            `Salieron ${cuantas} por la impresora, pero no pude marcarlas como impresas (parece falta de conexión). Siguen figurando como pendientes de imprimir: cuando tengas señal volvé a mandarlas, o pedile a un administrador que las marque como impresas.`,
+          )
+          return
+        }
+        const sello =
+          selladas > 0
+            ? ` ${selladas} pendiente${selladas === 1 ? '' : 's'} ${selladas === 1 ? 'quedó marcada' : 'quedaron marcadas'} como impresa${selladas === 1 ? '' : 's'}.`
+            : ''
+        setMensaje(`Se ${total === 1 ? 'envió' : 'enviaron'} ${cuantas} a la impresora.${sello}`)
+      } else if (salida.via === 'ipp') {
+        // Se mandó pero no confirmó: NO se sella y NO se limpia la selección, por
+        // si hay que reintentar. El que imprime mira el papel.
+        setMensaje(
+          `Mandé ${cuantas} a la impresora${salida.direccion ? ` (${salida.direccion})` : ''} pero no me confirmó. Revisá el papel; no las marqué como impresas.`,
+        )
+      } else {
+        setMensaje(salida.motivo ?? 'Se abrió el diálogo de impresión del sistema.')
+      }
+    },
+    onError: (e: Error) => setError(`No se pudo imprimir el lote: ${e.message}`),
+  })
+
+  /**
    * Forzar el estado de impresión de una nota (admin-only), vía RPC
    * `marcar_nota_impresion`. Es para los casos en que la impresión quedó mal
    * marcada —p. ej. el bug del timeout, donde la nota SÍ se imprimió pero quedó
@@ -278,6 +395,40 @@ export function PaginaNotasPedido({
         .includes(t),
     )
   }, [todas, busqueda])
+
+  // ── Imprimir en lote ──────────────────────────────────────────────────────
+  // Qué notas se pueden tildar: ni anuladas ni retiros sin autorizar
+  // (esperando/rechazada), igual que el botón 🖨 de cada fila.
+  const sePuedeImprimirEnLote = (n: NotaFila) =>
+    n.estado !== 'anulada' && n.aprobacion !== 'esperando' && n.aprobacion !== 'rechazada'
+  // Las que están cargadas Y tildadas Y son imprimibles: es lo que sale si se
+  // toca "imprimir juntas". Se interseca con lo cargado (`todas`): al cambiar de
+  // filtro (estado/vendedor/día) la selección vieja no arrastra ids que ya no
+  // están. La selección SÍ sobrevive a la búsqueda por texto (podés tildar y
+  // después buscar otra), por eso el botón muestra el total tildado y no lo que
+  // se ve en pantalla.
+  const seleccionadas = todas.filter((n) => elegidas.has(n.id) && sePuedeImprimirEnLote(n))
+  // Para "seleccionar todas": las visibles (ya filtradas por texto) tildables.
+  const visiblesSeleccionables = visibles.filter(sePuedeImprimirEnLote)
+  const todasVisiblesElegidas =
+    visiblesSeleccionables.length > 0 && visiblesSeleccionables.every((n) => elegidas.has(n.id))
+
+  function alternarNota(id: string) {
+    setElegidas((s) => {
+      const siguiente = new Set(s)
+      if (siguiente.has(id)) siguiente.delete(id)
+      else siguiente.add(id)
+      return siguiente
+    })
+  }
+  function alternarTodasVisibles() {
+    const ids = visiblesSeleccionables.map((n) => n.id)
+    setElegidas((s) =>
+      todasVisiblesElegidas
+        ? new Set([...s].filter((id) => !ids.includes(id)))
+        : new Set([...s, ...ids]),
+    )
+  }
 
   const asignar = useMutation({
     mutationFn: async (p: { notaId: string; clienteId: string }) => {
@@ -444,9 +595,79 @@ export function PaginaNotasPedido({
               {total > todas.length ? ` · se muestran las primeras ${todas.length}; afiná el filtro` : ''}
               {busqueda.trim() ? ` · ${visibles.length} coinciden con la búsqueda` : ''}.
             </p>
+
+            {/* Imprimir en lote: tildás varias notas y salen todas juntas en un
+                solo trabajo de impresión. Para el vendedor que no puede llegar a
+                la oficina —se las imprime la oficina— sin ir de a una. Sólo para
+                quien puede imprimir (admin/administración; el supervisor es
+                sólo-lectura y no ve ni las casillas). */}
+            {!soloLectura && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  marginBottom: 10,
+                }}
+              >
+                <button
+                  className="primario chico"
+                  disabled={!puedeImprimir || seleccionadas.length === 0 || imprimirLote.isPending}
+                  title={
+                    !puedeImprimir
+                      ? 'La impresión funciona sólo desde el programa de escritorio, no desde el navegador.'
+                      : seleccionadas.length === 0
+                        ? 'Tildá una o más notas de la lista para imprimirlas juntas.'
+                        : undefined
+                  }
+                  onClick={() => {
+                    setError(null)
+                    setMensaje(null)
+                    imprimirLote.mutate(seleccionadas)
+                  }}
+                >
+                  {imprimirLote.isPending ? (
+                    'Imprimiendo…'
+                  ) : (
+                    <>
+                      <Icono nombre="imprimir" tamano={16} /> Imprimir{' '}
+                      {seleccionadas.length > 0 ? `${seleccionadas.length} ` : ''}juntas
+                    </>
+                  )}
+                </button>
+                {seleccionadas.length > 0 ? (
+                  <button
+                    className="chico"
+                    disabled={imprimirLote.isPending}
+                    onClick={() => setElegidas(new Set())}
+                  >
+                    Deseleccionar
+                  </button>
+                ) : (
+                  <span style={{ color: 'var(--tinta-tenue)', fontSize: 13 }}>
+                    Tildá varias notas para imprimirlas juntas en un solo trabajo (para el vendedor
+                    que no puede venir a la oficina). Las pendientes quedan marcadas como impresas.
+                  </span>
+                )}
+              </div>
+            )}
+
             <table>
             <thead>
               <tr>
+                {!soloLectura ? (
+                  <th style={{ width: 34 }}>
+                    <input
+                      type="checkbox"
+                      checked={todasVisiblesElegidas}
+                      onChange={alternarTodasVisibles}
+                      disabled={visiblesSeleccionables.length === 0}
+                      title="Seleccionar todas las visibles"
+                      aria-label="Seleccionar todas las notas visibles"
+                    />
+                  </th>
+                ) : null}
                 <th style={{ width: 110 }}>Nº</th>
                 <th>Cliente</th>
                 <th style={{ width: 150 }}>Vendedor</th>
@@ -459,7 +680,22 @@ export function PaginaNotasPedido({
             </thead>
             <tbody>
               {visibles.map((n) => (
-                <tr key={n.id}>
+                <tr
+                  key={n.id}
+                  style={elegidas.has(n.id) ? { background: 'rgba(0,0,0,0.04)' } : undefined}
+                >
+                  {!soloLectura ? (
+                    <td>
+                      {sePuedeImprimirEnLote(n) ? (
+                        <input
+                          type="checkbox"
+                          checked={elegidas.has(n.id)}
+                          onChange={() => alternarNota(n.id)}
+                          aria-label={`Seleccionar nota ${n.numero ?? 'pendiente'} de ${n.cliente_nombre}`}
+                        />
+                      ) : null}
+                    </td>
+                  ) : null}
                   <td>
                     {n.numero === null ? (
                       // Sin código de cliente todavía no es un comprobante.
