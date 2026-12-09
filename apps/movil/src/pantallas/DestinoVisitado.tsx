@@ -133,10 +133,15 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
   // y sólo sirve para anotar qué se cotizó, que se suma a la observación.
   const [modalCotizacion, setModalCotizacion] = useState(false)
 
-  // Agendar la próxima visita cuando el cliente no estaba o no tenía nada para
-  // dejar: por default dentro de una semana (editable), y se puede destildar si
-  // no piensa volver. Se agenda al guardar el parte (ver `guardar`).
-  const [agendarVolver, setAgendarVolver] = useState(true)
+  // Agendar la próxima visita. El vendedor decide; el default depende del caso
+  // (ver `agendarPorDefecto` más abajo): prendido cuando no se hizo nada (cliente
+  // ausente / no tenía nada → casi seguro hay que volver), apagado cuando la
+  // visita se completó sin nota de la app (retiró/entregó → opt-in, para no
+  // llenarle el recorrido a la flota de visitas +7 que nadie pidió). La fecha va
+  // por default dentro de una semana (editable). Se agenda al guardar el parte.
+  // `agendarElegido` arranca null (sin tocar); una vez que el vendedor toca la
+  // casilla, manda su elección pase lo que pase con el resto del parte.
+  const [agendarElegido, setAgendarElegido] = useState<boolean | null>(null)
   const [volverAVer, setVolverAVer] = useState<Date>(() => fechaEntregaPorDefecto())
   const [calendarioVolver, setCalendarioVolver] = useState(false)
 
@@ -267,6 +272,25 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
    * que el vendedor había prometido visitar a las 16:30.
    */
   const siguiente = restantes.find((p) => !todaviaNoLeToca(p)) ?? restantes[0]
+
+  // ── ¿Ofrecer agendar la próxima visita? ──────────────────────────────────
+  // La próxima visita sale sola de la nota de pedido de la app (tiene su propio
+  // "AGENDAR LA VISITA PARA ESE DÍA"). Cuando NO hay nota de la app, no sale de
+  // ningún lado: se ofrece agendarla acá. Dos casos:
+  //  · el cliente no estaba (NO + 'cliente_ausente'), o
+  //  · la visita se completó (SÍ) sin generar una nota desde la app —incluye
+  //    "no tenía nada" y, sobre todo, los clientes que traen la nota a mano
+  //    (Raíces BA, Jads): retiró/entregó, pero ninguna nota carga la fecha—.
+  // Al corregir un parte ya 'visitada' no se ofrece: el agendado ya se decidió.
+  const visitaCompletaSinNota = form.visitado === true && resumenDeNotas.length === 0
+  const ofrecerAgendar =
+    !esCorreccion &&
+    !!clienteId &&
+    (form.motivo_no_visita === 'cliente_ausente' || visitaCompletaSinNota)
+  // Default del tilde: prendido si no se hizo nada (vas a volver), apagado si la
+  // visita se completó (opt-in). Una vez que el vendedor lo toca, su elección manda.
+  const agendarPorDefecto = form.motivo_no_visita === 'cliente_ausente' || form.sin_pedido
+  const agendarVolver = agendarElegido ?? agendarPorDefecto
 
   /**
    * Sobre el estado anterior, no sobre la copia del render.
@@ -410,26 +434,18 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
         precision_m: posicion?.precision ?? null,
       })
 
-      // Agendar la próxima visita si el cliente no estaba o no tenía nada para
-      // dejar y el vendedor dejó el agendado puesto: queda como parada del
-      // recorrido de ese día (default, en una semana). Best-effort: un fallo acá
-      // no tira abajo el parte —que ya quedó registrado— pero SÍ se avisa en
-      // onSuccess, así el vendedor sabe que esa próxima visita no quedó y la
-      // carga a mano desde el calendario.
+      // Agendar la próxima visita si corresponde ofrecerla (ver `ofrecerAgendar`)
+      // y el vendedor dejó el tilde puesto: queda como parada del recorrido de ese
+      // día (default, en una semana). Best-effort: un fallo acá no tira abajo el
+      // parte —que ya quedó registrado— pero SÍ se avisa en onSuccess, así el
+      // vendedor sabe que esa próxima visita no quedó y la carga a mano.
       //
-      // `!esCorreccion`: al REABRIR un parte ya 'visitada' para corregirlo, el
-      // agendado ya se decidió en el guardado original, pero `agendarVolver` y
-      // `volverAVer` vuelven a su default (sí, +7) al reabrir. Sin este gate,
-      // cada corrección agendaría OTRA parada —en otro día, que `agendar_visita`
-      // no deduplica— y hasta reviviría un agendado que el vendedor había
-      // destildado. Se decide una sola vez, al registrar la visita.
+      // `ofrecerAgendar` ya corta las correcciones (`!esCorreccion`): al REABRIR
+      // un parte ya 'visitada' el agendado se decidió en el guardado original, y si
+      // no, cada corrección agendaría OTRA parada —que `agendar_visita` no
+      // deduplica—. Se decide una sola vez, al registrar la visita.
       let agendado: 'ok' | 'fallo' | null = null
-      if (
-        agendarVolver &&
-        clienteId &&
-        !esCorreccion &&
-        (form.sin_pedido || form.motivo_no_visita === 'cliente_ausente')
-      ) {
+      if (agendarVolver && ofrecerAgendar) {
         try {
           await agendarVisita({
             clienteId,
@@ -1107,26 +1123,25 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
           ) : null}
 
           {/* ── ¿Cuándo lo vuelve a visitar? ──────────────────────────────────
-              Cuando el cliente NO ESTABA o NO TENÍA NADA para dejar, la próxima
-              visita no sale sola de ninguna nota: se agenda acá. Por default,
-              dentro de una semana; el vendedor cambia la fecha o lo destilda si
-              no piensa volver. (No va con "visitar más tarde": ése ya vuelve
-              HOY, a la hora que puso.) Se agenda al guardar el parte.
+              La próxima visita sale sola de la nota de pedido de la app (tiene su
+              propio "AGENDAR LA VISITA"). Cuando NO hay nota de la app, no sale de
+              ningún lado y se agenda acá: si el cliente no estaba, o si la visita
+              se completó sin nota —"no tenía nada", y sobre todo los clientes que
+              traen la nota a mano (retiró/entregó pero ninguna nota carga la
+              fecha)—. Por default dentro de una semana; el vendedor cambia la
+              fecha o destilda. (No va con "visitar más tarde": ése ya vuelve HOY.)
 
-              Sólo al REGISTRAR la visita (no al corregir un parte ya 'visitada':
-              ahí el agendado ya se decidió) y con un cliente de verdad —sin ficha
-              no hay a quién agendarle, y el guardado lo saltearía igual—. Así el
-              recuadro y el guardado coinciden: no se ofrece un agendado que
-              después no pasa. */}
-          {!esCorreccion &&
-          clienteId &&
-          (form.sin_pedido || form.motivo_no_visita === 'cliente_ausente') ? (
+              El tilde arranca prendido si no se hizo nada (vas a volver) y apagado
+              si la visita se completó (opt-in, para no llenar el recorrido). Sólo
+              al REGISTRAR (no al corregir) y con cliente de verdad: así el recuadro
+              y el guardado coinciden (ver `ofrecerAgendar`). */}
+          {ofrecerAgendar ? (
             <View style={estilos.bloque}>
               <Text style={estilos.bloqueTitulo}>¿CUÁNDO VAS A VISITARLO?</Text>
               <Casilla
                 etiqueta="AGENDAR LA PRÓXIMA VISITA"
                 valor={agendarVolver}
-                alCambiar={setAgendarVolver}
+                alCambiar={setAgendarElegido}
                 compacta
               />
               {agendarVolver ? (
