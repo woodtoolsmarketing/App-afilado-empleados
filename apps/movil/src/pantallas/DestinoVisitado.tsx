@@ -290,18 +290,12 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
   // Default del tilde: prendido si no se hizo nada (vas a volver), apagado si la
   // visita se completó (opt-in). Una vez que el vendedor lo toca, su elección manda.
   const agendarPorDefecto = form.motivo_no_visita === 'cliente_ausente' || form.sin_pedido
+  // Reactivo-hasta-tocar: mientras `agendarElegido` sea null el tilde sigue el default
+  // del subtipo actual (ausente/sin_pedido → ON; retiró/entregó → OFF, opt-in); apenas
+  // el vendedor lo toca, su elección manda. (Un congelado-al-aparecer regresaba el
+  // default: `ofrecerAgendar` se vuelve true al tocar "SÍ", antes de elegir el subtipo,
+  // así que sembraba OFF incluso para "no tenía nada".)
   const agendarVolver = agendarElegido ?? agendarPorDefecto
-
-  // Congelar el default del tilde cuando el bloque aparece: sembramos
-  // `agendarElegido` con el default del caso que lo disparó. Sin esto `agendarVolver`
-  // seguía el default REACTIVO y editar el TIPO de visita lo prendía/apagaba solo —en
-  // particular: marcar "no tenía nada" (default prendido), dejarlo puesto, y después
-  // corregir a "retiré/entregué" APAGABA el tilde y perdía EN SILENCIO el agendado que
-  // el vendedor había dejado—. Ya sembrado, sólo cambia si el vendedor lo toca, y el
-  // tilde sigue visible y editable.
-  useEffect(() => {
-    if (ofrecerAgendar) setAgendarElegido((prev) => (prev === null ? agendarPorDefecto : prev))
-  }, [ofrecerAgendar, agendarPorDefecto])
 
   /**
    * Sobre el estado anterior, no sobre la copia del render.
