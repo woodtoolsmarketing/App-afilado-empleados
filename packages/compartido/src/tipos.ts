@@ -349,6 +349,16 @@ export interface Perfil {
    * rechazarla, y al aprobar la nota sale con su firma. Hoy sólo lo tiene Ariel.
    */
   aprueba_retiros: boolean
+  /**
+   * Preferencia del vendedor: si el tilde "agendar la próxima visita" del parte
+   * arranca PRENDIDO en las visitas completadas (retiró/entregó/no tenía nada). La
+   * cambia el propio vendedor desde CONFIGURACIÓN en la app; arranca prendida para
+   * los que ven clientes recurrentes con nota a mano (Casais, Sayago) y apagada
+   * para el resto. "Cliente ausente" no la usa: ahí el tilde arranca prendido para
+   * todos. A diferencia de los otros booleanos, NO es un permiso: el vendedor la
+   * edita sobre su propia fila (no está en la lista-negra de auto-edición).
+   */
+  agenda_por_defecto: boolean
   telefono: string | null
   foto_url: string | null
   origen_lat: number | null

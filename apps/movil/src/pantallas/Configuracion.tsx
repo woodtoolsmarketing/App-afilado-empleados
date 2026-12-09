@@ -1,4 +1,5 @@
 import {
+  esComoVendedor,
   espaciado,
   MOTIVO_NO_SE_ACTUALIZO,
   radios,
@@ -17,6 +18,7 @@ import { Casilla, Opcion } from '../componentes/Formulario'
 import { BarraPanel, Pantalla, Panel, TituloPanel } from '../componentes/Pantalla'
 import { obtenerInstalacionId } from '../nucleo/dispositivo'
 import { etiquetaVendedor, usarSesion } from '../nucleo/sesion'
+import { supabase } from '../nucleo/supabase'
 import { buscarApkNuevo } from '../servicios/actualizacionApk'
 import { ofrecerApk } from '../servicios/avisoDeApk'
 import { seguimientoActivo } from '../servicios/ubicacion'
@@ -44,7 +46,7 @@ import {
  */
 export function PantallaConfiguracion({ navigation, route }: PropsPantalla<'Configuracion'>) {
   const estilos = usarEstilos()
-  const { perfil, cerrarSesion } = usarSesion()
+  const { perfil, cerrarSesion, refrescarPerfil } = usarSesion()
   const [seccion, setSeccion] = useState<SeccionDeConfiguracion | null>(
     route.params?.seccion ?? null,
   )
@@ -67,10 +69,41 @@ export function PantallaConfiguracion({ navigation, route }: PropsPantalla<'Conf
   const [siguiendo, setSiguiendo] = useState(false)
   const [buscandoUpdate, setBuscandoUpdate] = useState(false)
 
+  // Preferencia por vendedor: si el tilde "agendar la próxima visita" del parte
+  // arranca prendido en las visitas completadas. Vive en el perfil (servidor), así
+  // que viaja con la cuenta, no con el teléfono. Optimista: se ve al instante y, si
+  // la escritura falla, se revierte.
+  const [agendaPorDefecto, setAgendaPorDefecto] = useState(perfil?.agenda_por_defecto ?? false)
+  const [guardandoAgenda, setGuardandoAgenda] = useState(false)
+
   useEffect(() => {
     void obtenerInstalacionId().then((id) => setInstalacion(id.slice(0, 8).toUpperCase()))
     void seguimientoActivo().then(setSiguiendo)
   }, [])
+
+  // Si el perfil se refresca (otro arranque, otra cuenta, otro teléfono), reflejar
+  // su valor guardado.
+  useEffect(() => {
+    setAgendaPorDefecto(perfil?.agenda_por_defecto ?? false)
+  }, [perfil?.agenda_por_defecto])
+
+  async function cambiarAgendaPorDefecto(valor: boolean) {
+    if (!perfil || guardandoAgenda) return
+    setAgendaPorDefecto(valor) // optimista
+    setGuardandoAgenda(true)
+    const { error } = await supabase
+      .from('perfiles')
+      .update({ agenda_por_defecto: valor })
+      .eq('id', perfil.id)
+    setGuardandoAgenda(false)
+    if (error) {
+      setAgendaPorDefecto(!valor) // revertir: no se guardó
+      Alert.alert('No se pudo guardar', 'Probá de nuevo en un momento.')
+      return
+    }
+    // Dejar el perfil de la sesión en sync con lo guardado.
+    void refrescarPerfil().catch(() => undefined)
+  }
 
   /**
    * "Hay una versión nueva pero no hay de dónde bajarla."
@@ -335,6 +368,26 @@ export function PantallaConfiguracion({ navigation, route }: PropsPantalla<'Conf
               subtitulo={`Versión ${Constants.expoConfig?.version ?? '—'}`}
               alTocar={() => setSeccion('actualizaciones')}
             />
+
+            {/* Preferencia de recorrido: sólo para quien hace visitas (vendedor/tester). */}
+            {esComoVendedor(perfil?.rol) ? (
+              <View style={estilos.tarjeta}>
+                <Text style={estilos.tarjetaTitulo}>AGENDAR LA PRÓXIMA VISITA</Text>
+                <Casilla
+                  etiqueta="Arrancar con el agendado puesto"
+                  valor={agendaPorDefecto}
+                  alCambiar={cambiarAgendaPorDefecto}
+                  deshabilitada={guardandoAgenda}
+                  compacta
+                />
+                <Text style={estilos.ayudaAgenda}>
+                  Cuando terminás una visita —retiraste, entregaste o el cliente no tenía
+                  nada— sin hacer la nota en la app, el tilde para agendar la próxima visita
+                  arranca {agendaPorDefecto ? 'prendido' : 'apagado'}. Igual lo podés cambiar
+                  en cada visita. Si el cliente no estaba, siempre arranca prendido.
+                </Text>
+              </View>
+            ) : null}
 
             <View style={estilos.tarjeta}>
               <Text style={estilos.tarjetaTitulo}>TU CUENTA</Text>
@@ -685,6 +738,13 @@ const usarEstilos = hojaDeTema((t) => ({
     color: t.colores.rojo,
     letterSpacing: 1,
     marginBottom: espaciado.sm,
+  },
+  ayudaAgenda: {
+    fontFamily: t.tipografia.familia.liviana,
+    fontSize: t.tipografia.tamano.xs,
+    color: t.colores.tintaSuave,
+    marginTop: espaciado.sm,
+    lineHeight: t.tipografia.tamano.xs * t.tipografia.interlineado.normal,
   },
   dato: {
     flexDirection: 'row',

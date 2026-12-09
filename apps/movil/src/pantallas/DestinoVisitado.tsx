@@ -134,12 +134,13 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
   const [modalCotizacion, setModalCotizacion] = useState(false)
 
   // Agendar la próxima visita. El vendedor decide; el default depende del caso
-  // (ver `agendarPorDefecto` más abajo): prendido cuando no se hizo nada (cliente
-  // ausente / no tenía nada → casi seguro hay que volver), apagado cuando la
-  // visita se completó sin nota de la app (retiró/entregó → opt-in, para no
-  // llenarle el recorrido a la flota de visitas +7 que nadie pidió). La fecha va
-  // por default dentro de una semana (editable). Se agenda al guardar el parte.
-  // `agendarElegido` arranca null (sin tocar); una vez que el vendedor toca la
+  // (ver `agendarPorDefecto` más abajo): "cliente ausente" arranca PRENDIDO para
+  // todos (casi seguro hay que volver); una visita COMPLETADA sin nota de la app
+  // (retiró/entregó/no tenía nada) arranca según la preferencia del vendedor
+  // (`perfil.agenda_por_defecto`: prendida para los que ven clientes recurrentes con
+  // nota a mano —Casais/Sayago—, apagada para el resto, editable en Configuración).
+  // La fecha va por default dentro de una semana (editable). Se agenda al guardar el
+  // parte. `agendarElegido` arranca null (sin tocar); una vez que el vendedor toca la
   // casilla, manda su elección pase lo que pase con el resto del parte.
   const [agendarElegido, setAgendarElegido] = useState<boolean | null>(null)
   const [volverAVer, setVolverAVer] = useState<Date>(() => fechaEntregaPorDefecto())
@@ -287,14 +288,16 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
     !esCorreccion &&
     !!clienteId &&
     (form.motivo_no_visita === 'cliente_ausente' || visitaCompletaSinNota)
-  // Default del tilde: prendido si no se hizo nada (vas a volver), apagado si la
-  // visita se completó (opt-in). Una vez que el vendedor lo toca, su elección manda.
-  const agendarPorDefecto = form.motivo_no_visita === 'cliente_ausente' || form.sin_pedido
-  // Reactivo-hasta-tocar: mientras `agendarElegido` sea null el tilde sigue el default
-  // del subtipo actual (ausente/sin_pedido → ON; retiró/entregó → OFF, opt-in); apenas
-  // el vendedor lo toca, su elección manda. (Un congelado-al-aparecer regresaba el
-  // default: `ofrecerAgendar` se vuelve true al tocar "SÍ", antes de elegir el subtipo,
-  // así que sembraba OFF incluso para "no tenía nada".)
+  // Default del tilde de agendar:
+  //  • "cliente ausente" → SIEMPRE prendido (si no estaba, casi seguro volvés).
+  //  • visita COMPLETADA (retiró/entregó/no tenía nada) → según la preferencia del
+  //    vendedor (`perfil.agenda_por_defecto`): prendida para los que ven clientes
+  //    recurrentes con nota a mano (Casais/Sayago), apagada para el resto. Cada uno
+  //    la cambia desde CONFIGURACIÓN en su teléfono.
+  const agendarPorDefecto =
+    form.motivo_no_visita === 'cliente_ausente' || (perfil?.agenda_por_defecto ?? false)
+  // Reactivo-hasta-tocar: mientras `agendarElegido` sea null el tilde sigue ese default;
+  // apenas el vendedor lo toca en ESTA visita, su elección manda.
   const agendarVolver = agendarElegido ?? agendarPorDefecto
 
   /**
@@ -1144,10 +1147,12 @@ export function PantallaDestinoVisitado({ navigation, route }: PropsPantalla<'De
               fecha)—. Por default dentro de una semana; el vendedor cambia la
               fecha o destilda. (No va con "visitar más tarde": ése ya vuelve HOY.)
 
-              El tilde arranca prendido si no se hizo nada (vas a volver) y apagado
-              si la visita se completó (opt-in, para no llenar el recorrido). Sólo
-              al REGISTRAR (no al corregir) y con cliente de verdad: así el recuadro
-              y el guardado coinciden (ver `ofrecerAgendar`). */}
+              El tilde arranca prendido si el cliente no estaba (vas a volver). Si la
+              visita se completó sin nota, arranca según la preferencia del vendedor
+              (`perfil.agenda_por_defecto`: Casais/Sayago prendida, el resto apagada;
+              se cambia en Configuración). Sólo al REGISTRAR (no al corregir) y con
+              cliente de verdad: así el recuadro y el guardado coinciden (ver
+              `ofrecerAgendar`). */}
           {ofrecerAgendar ? (
             <View style={estilos.bloque}>
               <Text style={estilos.bloqueTitulo}>¿CUÁNDO VAS A VISITARLO?</Text>
