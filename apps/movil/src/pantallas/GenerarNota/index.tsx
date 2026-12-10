@@ -2319,27 +2319,27 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                 </Aviso>
               ) : null}
 
-              {/* #2: "SE RETIRA HOY". Va acá, pegado al botón de crear, porque es
-                  el momento en que el vendedor finaliza la nota. Si lo tilda, la
-                  nota no se imprime: le pide autorización a la oficina y sale con
-                  la firma cuando la autorizan. */}
+              {/* #2: autorización de retiro — la tarjeta "ESPERA AUTORIZACIÓN" (antes
+                  "SE RETIRA HOY"; el estado interno sigue siendo seRetiraHoy / columna
+                  retira_hoy). Va acá, pegado al botón de crear, porque es el momento en
+                  que el vendedor finaliza la nota. Si lo tilda, la nota no se imprime: le
+                  pide autorización a la oficina y sale con la firma cuando la autorizan. */}
               {!corrigiendo ? (
                 <Pressable
                   onPress={() => setSeRetiraHoy((v) => !v)}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: seRetiraHoy }}
-                  accessibilityLabel="Se retira hoy"
+                  accessibilityLabel="Espera autorización"
                   style={[estilos.retiro, seRetiraHoy && estilos.retiroActivo]}
                 >
                   <View style={[estilos.retiroCaja, seRetiraHoy && estilos.retiroCajaActiva]}>
                     {seRetiraHoy ? <Text style={estilos.retiroTilde}>✓</Text> : null}
                   </View>
                   <View style={estilos.retiroTextos}>
-                    <Text style={estilos.retiroTitulo}>SE RETIRA HOY</Text>
+                    <Text style={estilos.retiroTitulo}>ESPERA AUTORIZACIÓN</Text>
                     <Text style={estilos.retiroSub}>
-                      {seRetiraHoy
-                        ? 'Pide autorización a la oficina. No se imprime hasta que la autoricen; ahí sale con la firma.'
-                        : 'Tildá si el cliente se lleva la herramienta hoy (pide autorización antes de imprimir).'}
+                      Esto es en caso de que sí o sí necesite aprobarse la nota de pedido para
+                      su facturación.
                     </Text>
                   </View>
                 </Pressable>
