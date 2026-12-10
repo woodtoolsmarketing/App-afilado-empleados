@@ -39,6 +39,7 @@ export type NombreIcono =
   | 'retiros'
   | 'historial'
   | 'reporte-tiempos'
+  | 'estadisticas'
   | 'backup'
   | 'stock'
   | 'recibos'
@@ -250,6 +251,15 @@ const TRAZOS: Record<NombreIcono, JSX.Element> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <polyline points="12 7 12 12 15.5 14" />
+    </>
+  ),
+  estadisticas: (
+    <>
+      <path d="M4 20V4" />
+      <path d="M4 20h16" />
+      <rect x="7" y="13" width="3" height="7" rx="0.5" />
+      <rect x="12" y="9" width="3" height="11" rx="0.5" />
+      <rect x="17" y="15" width="3" height="5" rx="0.5" />
     </>
   ),
   backup: (

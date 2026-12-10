@@ -32,6 +32,7 @@ import { PaginaIngreso } from './paginas/Ingreso'
 import { PaginaLugaresEntregaACargar } from './paginas/LugaresEntregaACargar'
 import { PaginaMapaClientes } from './paginas/MapaClientes'
 import { PaginaBackup } from './paginas/Backup'
+import { PaginaEstadisticas } from './paginas/Estadisticas'
 import { PaginaEstadoSeguimiento } from './paginas/EstadoSeguimiento'
 import { PaginaMapaEnVivo } from './paginas/MapaEnVivo'
 import { PaginaModificacionesClientes } from './paginas/ModificacionesClientes'
@@ -218,6 +219,22 @@ export function App() {
             element={ve27o12 ? <PaginaEstadoSeguimiento /> : <Navigate to="/" replace />}
           />
           <Route path="/clientes-mapa" element={gate('panel_mapa_clientes', <PaginaMapaClientes />)} />
+          {/* Estadísticas de visitas (mapa de calor + tablas). Sólo oficina
+              (admin / supervisor / administración): espeja a mano el guard
+              server-side `interno.puede_ver_todo()` de las RPCs `estadisticas_*`,
+              que le tiran 42501 a cualquier otro rol. Se espeja a mano —y no por
+              `funciones`— justo para que el menú no pueda ofrecer la página a un
+              rol (pañol, vendedor interno) que el backend rechazaría. */}
+          <Route
+            path="/estadisticas"
+            element={
+              sesion.esAdmin || sesion.perfil.rol === 'supervisor' || sesion.perfil.rol === 'administracion' ? (
+                <PaginaEstadisticas />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
+          />
           <Route path="/problemas" element={gate('panel_problemas', <PaginaProblemas soloLectura={!sesion.esAdmin} />)} />
           {/* Actualizaciones la ve cualquiera (no entra al catálogo de permisos):
               al admin le da la gestión completa de la flota; al resto, sólo la
@@ -496,6 +513,10 @@ function BarraLateral({
   // diagnóstico van por flag/usuario; el resto, lo que el rol tenga habilitado.
   const seVe = (e: Enlace): boolean => {
     if (e.soloAdmin) return esAdmin
+    // Estadísticas: sólo oficina (admin/supervisor/administración), espejando el
+    // guard `puede_ver_todo()` del backend. A mano, para no ofrecerla a un rol que
+    // las RPCs rechazarían (pañol / vendedor interno).
+    if (e.soloOficina) return esAdmin || rol === 'supervisor' || rol === 'administracion'
     if (e.soloReporteTiempos) return veReporteTiempos
     if (e.solo27o12) return ve27o12
     if (e.soloRetiros) return apruebaRetiros || veRetiros
@@ -539,6 +560,7 @@ function BarraLateral({
         { a: '/a-confirmar', icono: 'a-confirmar', texto: 'A confirmar', globo: aConfirmar, permiso: 'panel_articulos_confirmar' },
         { a: '/problemas', icono: 'problemas', texto: 'Problemas', globo: problemas, permiso: 'panel_problemas' },
         { a: '/reportes-gestion', icono: 'reporte-tecnico', texto: 'Reportes del Gestión', soloAdmin: true },
+        { a: '/estadisticas', icono: 'estadisticas', texto: 'Estadísticas', soloOficina: true },
         { a: '/reporte-tiempos', icono: 'reporte-tiempos', texto: 'Reporte de tiempos', soloReporteTiempos: true },
         { a: '/estado-seguimiento', icono: 'seguimiento', texto: 'Estado de geolocalización', solo27o12: true },
       ],
@@ -645,6 +667,7 @@ type Enlace = {
   globo?: number
   permiso?: ClaveFuncionPanel
   soloAdmin?: boolean
+  soloOficina?: boolean
   soloReporteTiempos?: boolean
   solo27o12?: boolean
   soloRetiros?: boolean
