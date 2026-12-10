@@ -375,7 +375,10 @@ export function PaginaRolesDeVisita({
   /**
    * "Entregué": lo que hay que entregarle al cliente en el rol —las pendientes
    * con FECHA DE ENTREGA ese día o ANTES (se arrastran hasta que se entreguen),
-   * más las que ya se entregaron ese mismo día (para ver el tilde)—. De CUALQUIER
+   * más las que SE ENTREGARON ese día (por `entregada_en`, el día REAL en que se
+   * marcó la entrega, no la fecha agendada: una nota entregada el martes sale en el
+   * rol del martes aunque estuviera agendada para el lunes, y NO en el del lunes)—.
+   * De CUALQUIER
    * vendedor: si el cliente del recorrido tiene algo para entregar, aparece aunque
    * la nota la haya hecho otro (la oficina ve todas por RLS, `notas_leer` →
    * `puede_ver_todo()`). Se enganchan a la parada por cliente (y sucursal) en
@@ -392,7 +395,7 @@ export function PaginaRolesDeVisita({
           'id, numero, parada_id, cliente_id, direccion_id, cliente_codigo, fecha_entrega, entregada_en, items:notas_pedido_items ( servicio, herramienta, cantidad, cantidad_dientes, detalle )',
         )
         .or(
-          `and(estado.eq.impresa,fecha_entrega.lte.${fecha}),and(estado.eq.entregada,fecha_entrega.eq.${fecha})`,
+          `and(estado.eq.impresa,fecha_entrega.lte.${fecha}),and(estado.eq.entregada,entregada_en.gte.${fecha}T00:00:00-03:00,entregada_en.lte.${fecha}T23:59:59.999999-03:00)`,
         )
         .in('cliente_id', clienteIds)
       if (err) throw err

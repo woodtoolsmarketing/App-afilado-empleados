@@ -124,12 +124,29 @@ const RENGLON_VACIO = (): RenglonRolDeVisita => ({
  * `resumenesDePedidoPorParada`). Sin ellos —el teléfono sin señal— devuelve el
  * texto tal cual (degrada al formato congelado).
  */
+/**
+ * Relabela, SÓLO para mostrar/imprimir el rol, dos frases que quedaron congeladas
+ * en la observación al registrar la visita:
+ *   · "Se visitó al cliente…"      → "Visitado…"
+ *   · "…no tenía nada para dejar"   → "…no tenía nada para retirar"
+ * El texto GUARDADO no se toca: `interno.observacion_valida` (un CHECK de la base)
+ * exige un mínimo de palabras, y por eso la observación arranca con "Se visitó al
+ * cliente" —la más corta ya pasa el filtro con margen; "Visitado." sola no pasaría—.
+ * Al ser un reemplazo de presentación, también arregla las visitas VIEJAS, que
+ * siguen con el texto anterior, sin tener que migrar nada.
+ */
+function etiquetasDeRolVisibles(texto: string): string {
+  return texto
+    .replace(/Se visitó al cliente/g, 'Visitado')
+    .replace(/no tenía nada para dejar/g, 'no tenía nada para retirar')
+}
+
 export function observacionConCantidades(
   visita: Pick<Visita, 'observacion'>,
   renglones: RenglonParaResumen[] | undefined,
 ): string {
   const base = visita.observacion
-  if (!renglones || renglones.length === 0) return base
+  if (!renglones || renglones.length === 0) return etiquetasDeRolVisibles(base)
 
   const viejos = resumenFormatoAnterior(renglones)
   const nuevos = resumenDeRenglonesDeVisita(renglones)
@@ -146,7 +163,7 @@ export function observacionConCantidades(
       out = out.replace(viejo, nuevo)
     }
   }
-  return out
+  return etiquetasDeRolVisibles(out)
 }
 
 /**

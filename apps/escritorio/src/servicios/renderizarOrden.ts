@@ -195,7 +195,8 @@ async function rolDeVisitaDe(
 
   // "Entregué": lo que hay que entregarle al cliente —las pendientes con
   // fecha_entrega ese día o ANTES (se arrastran hasta que se entreguen), más las
-  // entregadas ese mismo día—. La oficina ve las de cualquier vendedor (RLS
+  // entregadas ese día por `entregada_en` (el día REAL de entrega, no la fecha
+  // agendada)—. La oficina ve las de cualquier vendedor (RLS
   // puede_ver_todo), igual que el botón "Imprimir" del panel. Si la consulta
   // falla no se frena el impreso: el rol sale sin el bloque (como el resumen).
   const clienteIds = [
@@ -209,7 +210,7 @@ async function rolDeVisitaDe(
         'id, numero, parada_id, cliente_id, direccion_id, cliente_codigo, fecha_entrega, entregada_en, items:notas_pedido_items ( servicio, herramienta, cantidad, cantidad_dientes, detalle )',
       )
       .or(
-        `and(estado.eq.impresa,fecha_entrega.lte.${jornada.fecha}),and(estado.eq.entregada,fecha_entrega.eq.${jornada.fecha})`,
+        `and(estado.eq.impresa,fecha_entrega.lte.${jornada.fecha}),and(estado.eq.entregada,entregada_en.gte.${jornada.fecha}T00:00:00-03:00,entregada_en.lte.${jornada.fecha}T23:59:59.999999-03:00)`,
       )
       .in('cliente_id', clienteIds)
     entregas = (data ?? []) as unknown as NotaEntrega[]
