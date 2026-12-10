@@ -26,6 +26,7 @@ import { PaginaColaImpresion } from './paginas/ColaImpresion'
 import { PaginaCotizacionVentas } from './paginas/CotizacionVentas'
 import { PaginaDatosTecnicos } from './paginas/DatosTecnicos'
 import { PaginaReporteTecnico } from './paginas/ReporteTecnico'
+import { PaginaReportesGestion } from './paginas/ReportesGestion'
 import { PaginaIngreso } from './paginas/Ingreso'
 import { PaginaLugaresEntregaACargar } from './paginas/LugaresEntregaACargar'
 import { PaginaMapaClientes } from './paginas/MapaClientes'
@@ -154,6 +155,11 @@ export function App() {
           <Route
             path="/permisos-edicion"
             element={sesion.esAdmin ? <PaginaPermisosEdicion /> : <Navigate to="/" replace />}
+          />
+          {/* Reportes del Gestión (esta PC lee los .dbf y arma el PDF): sólo admin. */}
+          <Route
+            path="/reportes-gestion"
+            element={sesion.esAdmin ? <PaginaReportesGestion /> : <Navigate to="/" replace />}
           />
           <Route path="/usuarios" element={gate('panel_usuarios', <PaginaUsuarios soloLectura={!sesion.esAdmin} />)} />
           <Route path="/clientes" element={gate('panel_clientes', <PaginaClientes rol={sesion.perfil.rol} esAdmin={sesion.esAdmin} />)} />
@@ -510,6 +516,7 @@ function BarraLateral({
     { a: '/clientes-mapa', icono: 'mapa', texto: 'Mapa', permiso: 'panel_mapa_clientes' },
     { a: '/notas', icono: 'notas', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
     { a: '/cola-impresion', icono: 'cola-impresion', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
+    { a: '/reportes-gestion', icono: 'reporte-tecnico', texto: 'Reportes del Gestión', soloAdmin: true },
     { a: '/roles', icono: 'roles-visita', texto: 'Roles de visita', permiso: 'panel_roles_visita' },
     { a: '/cobranzas', icono: 'cobranzas', texto: 'Cobranzas de los vendedores', permiso: 'panel_cobranzas' },
     { a: '/rol-maestro', icono: 'rol-maestro', texto: 'Rol maestro', permiso: 'panel_rol_maestro' },

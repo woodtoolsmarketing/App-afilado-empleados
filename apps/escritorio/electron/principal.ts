@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { contestaIpp, imprimirPorIpp, PUERTO_IPP, RUTA_IPP, type Impresora } from './ipp'
+import { registrarIpcReportes } from './gestion/reportesIpc'
 
 const { autoUpdater } = electronUpdater
 
@@ -332,6 +333,10 @@ ipcMain.handle('imprimir-documento', async (_evento, html: unknown, impresora: u
     if (!hoja.isDestroyed()) hoja.destroy()
   }
 })
+
+// Reportes del Gestión: lee los .dbf y arma el PDF (su propio módulo, para no
+// mezclarse con la impresión). El renderer baja el PDF; no toca la base de datos.
+registrarIpcReportes()
 
 ipcMain.handle('abrir-externo', async (_evento, url: string) => {
   if (typeof url === 'string' && url.startsWith('https://')) {

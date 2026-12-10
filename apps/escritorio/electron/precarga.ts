@@ -40,6 +40,23 @@ contextBridge.exposeInMainWorld('woodtools', {
   version: (): Promise<string> => ipcRenderer.invoke('version'),
 
   /**
+   * Genera un reporte del Gestión (lee sus .dbf). Lo hace el proceso principal,
+   * que tiene acceso a disco; el renderer recibe el PDF en base64 y lo baja como
+   * archivo. No pasa por la base de datos ni por la cola de impresión.
+   */
+  generarReporte: (parametros: { reporte: string }): Promise<{
+    ok: boolean
+    transitorio?: boolean
+    motivo?: string
+    pdfBase64?: string
+    nombre?: string
+    carpeta?: string
+    asOf?: string
+    fuente?: 'vivo' | 'backup'
+    resumen?: string
+  }> => ipcRenderer.invoke('generar-reporte', parametros),
+
+  /**
    * Busca a mano una actualización del PANEL (no del celular) en la nube.
    *
    * El panel se actualiza solo al arrancar; esto es el botón para forzar el

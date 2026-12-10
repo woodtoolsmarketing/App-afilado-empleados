@@ -37,6 +37,21 @@ interface Window {
       cuerpo: string,
     ) => Promise<{ ok: boolean; adjunto?: boolean; ruta?: string; motivo?: string }>
     version: () => Promise<string>
+    /**
+     * Genera un reporte del Gestión en el proceso principal (lee sus .dbf) y
+     * devuelve el PDF en base64 para que el renderer lo baje como archivo.
+     */
+    generarReporte?: (parametros: { reporte: string }) => Promise<{
+      ok: boolean
+      transitorio?: boolean
+      motivo?: string
+      pdfBase64?: string
+      nombre?: string
+      carpeta?: string
+      asOf?: string
+      fuente?: 'vivo' | 'backup'
+      resumen?: string
+    }>
     /** Busca a mano una actualización del panel en la nube (GitHub Releases). */
     buscarActualizacionPanel?: () => Promise<
       | { estado: 'al-dia'; version: string }
