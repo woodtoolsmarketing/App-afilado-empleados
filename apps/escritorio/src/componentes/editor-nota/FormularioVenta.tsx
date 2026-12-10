@@ -53,11 +53,14 @@ const CARACT_RECLAMO: {
 export function FormularioVenta({
   item,
   alCambiar,
+  alEsperaImportacion,
   errores,
   tipoCambio,
 }: {
   item: FormularioItemNota
   alCambiar: (c: Partial<FormularioItemNota>) => void
+  /** Se llama al elegir un artículo SIN stock cuando el cliente espera la importación. */
+  alEsperaImportacion?: () => void
   errores: Record<string, string | undefined>
   tipoCambio: number
 }) {
@@ -148,6 +151,7 @@ export function FormularioVenta({
       <BuscadorArticulo
         item={item}
         alElegir={alCambiar}
+        alEsperaImportacion={alEsperaImportacion}
         tipoCambio={tipoCambio}
         error={errores.codigo_herramienta}
       />

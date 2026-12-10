@@ -434,6 +434,25 @@ export function EditorNota({
     })
   }
 
+  // Al elegir un artículo sin stock cuando el cliente espera la importación: se agrega
+  // la observación fija una sola vez, ocupando el primer renglón vacío (y manteniendo
+  // el renglón vacío final que usa `escribirObservacion` para seguir sumando).
+  function marcarEsperaImportacion() {
+    const etiqueta = 'Espera importación'
+    setObservaciones((previas) => {
+      if (previas.some((o) => o.trim().toLowerCase() === etiqueta.toLowerCase())) return previas
+      const nuevas = previas.slice()
+      const vacio = nuevas.findIndex((o) => !o.trim())
+      if (vacio < 0) {
+        if (nuevas.length < MAXIMO_RENGLONES) nuevas.push(etiqueta)
+        return nuevas
+      }
+      nuevas[vacio] = etiqueta
+      if (vacio === nuevas.length - 1 && nuevas.length < MAXIMO_RENGLONES) nuevas.push('')
+      return nuevas
+    })
+  }
+
   const observacionesCargadas = observaciones.filter((o) => o.trim())
 
   function datosDeLaNota() {
@@ -720,6 +739,7 @@ export function EditorNota({
                           key={activo}
                           item={renglon}
                           alCambiar={cambiarItem}
+                          alEsperaImportacion={marcarEsperaImportacion}
                           errores={errores}
                           tipoCambio={cambioEnUso}
                         />

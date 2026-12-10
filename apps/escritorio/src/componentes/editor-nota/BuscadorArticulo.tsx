@@ -35,11 +35,14 @@ import { Aviso, Campo, MensajeError, Pastilla } from './Controles'
 export function BuscadorArticulo({
   item,
   alElegir,
+  alEsperaImportacion,
   tipoCambio,
   error,
 }: {
   item: FormularioItemNota
   alElegir: (cambios: Partial<FormularioItemNota>) => void
+  /** Se llama al elegir un artículo SIN stock cuando el cliente espera la importación. */
+  alEsperaImportacion?: () => void
   tipoCambio: number
   error?: string
 }) {
@@ -98,6 +101,7 @@ export function BuscadorArticulo({
         <PanelBusqueda
           item={item}
           tipoCambio={tipoCambio}
+          alEsperaImportacion={alEsperaImportacion}
           alElegir={(cambios) => {
             alElegir(cambios)
             setAbierto(false)
@@ -111,10 +115,12 @@ export function BuscadorArticulo({
 function PanelBusqueda({
   item,
   alElegir,
+  alEsperaImportacion,
   tipoCambio,
 }: {
   item: FormularioItemNota
   alElegir: (cambios: Partial<FormularioItemNota>) => void
+  alEsperaImportacion?: () => void
   tipoCambio: number
 }) {
   const [consulta, setConsulta] = useState('')
@@ -207,9 +213,17 @@ function PanelBusqueda({
   const familiaTruncada = familia !== null && (baseFamilia?.length ?? 0) >= FAMILIA_COMPLETA
 
   function elegir(a: ArticuloCatalogo) {
-    // No se vende lo que no hay: el agotado ni llega acá (su fila está
-    // deshabilitada), pero el guard lo deja explícito.
-    if (nivelDeStock(a.stock) === 'agotado') return
+    // Sin stock: antes no se podía elegir. Ahora se pregunta si el cliente espera
+    // la importación; si dice que sí, se carga igual y se agrega la observación.
+    const agotado = nivelDeStock(a.stock) === 'agotado'
+    if (agotado) {
+      const espera = window.confirm(
+        `${a.codigo} no tiene stock.\n\n¿El cliente espera la importación?\n\n` +
+          'Aceptar: lo cargo igual y agrego la observación “Espera importación”.\n' +
+          'Cancelar: no lo cargo.',
+      )
+      if (!espera) return
+    }
     const c = caracteristicasDeArticulo(a.descripcion, a.medida)
     const esVentaSierra = item.servicio === 'venta' && item.herramienta === 'sierra'
     const nuevaMarca = esVentaSierra ? marcaDeCodigo(a.codigo) : item.sierra_marca
@@ -230,6 +244,7 @@ function PanelBusqueda({
       ancho: c.ancho ?? '',
       espesor: c.espesor ?? '',
     })
+    if (agotado) alEsperaImportacion?.()
   }
 
   const aNum = (s: string | null | undefined): number | null => {
@@ -385,15 +400,14 @@ function FilaMedida({
   const agotado = nivel === 'agotado'
   const bajo = nivel === 'bajo'
   // Verde (de sobra / no trackeado): color de siempre. Amarillo (1–5) y rojo (0)
-  // tiñen el código y el precio; el agotado va además opaco y deshabilitado.
+  // tiñen el código y el precio; el agotado va opaco pero SÍ se puede tocar
+  // (al tocarlo pregunta si el cliente espera la importación).
   const colorStock = agotado ? 'var(--rojo-accion)' : bajo ? 'var(--ambar-oscuro, #b87a12)' : undefined
 
   return (
     <button
       type="button"
       onClick={alTocar}
-      disabled={agotado}
-      aria-disabled={agotado}
       style={{
         display: 'block',
         width: '100%',
@@ -403,8 +417,8 @@ function FilaMedida({
         borderRadius: 0,
         background: agotado ? 'rgba(224, 27, 36, 0.1)' : 'none',
         padding: '8px 12px',
-        opacity: agotado ? 0.55 : 1,
-        cursor: agotado ? 'not-allowed' : 'pointer',
+        opacity: agotado ? 0.7 : 1,
+        cursor: 'pointer',
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -419,11 +433,12 @@ function FilaMedida({
       <div style={{ fontSize: 12, color: 'var(--tinta-suave)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {articulo.descripcion}
       </div>
-      {/* Semáforo de stock: el agotado va opaco y deshabilitado; con pocas
-          unidades se avisa cuántas quedan. Lo no trackeado (null) no dice nada. */}
+      {/* Semáforo de stock: el agotado va opaco pero se puede tocar (pregunta si
+          espera importación); con pocas unidades se avisa cuántas quedan. Lo no
+          trackeado (null) no dice nada. */}
       {agotado ? (
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--rojo-accion)', letterSpacing: 0.3 }}>
-          ⚠ SIN STOCK — no disponible
+          ⚠ SIN STOCK — tocá si el cliente espera importación
         </div>
       ) : bajo ? (
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ambar-oscuro, #b87a12)', letterSpacing: 0.3 }}>
