@@ -2181,6 +2181,17 @@ export function PasoRenglon({
                 )
               ) : null}
 
+              {/* Aclara el mapeo afilado→rectificado de la fresa y señala la
+                  salida: el afilado de la CARA del diente (9101-9110) se pone a
+                  mano desde el buscador de acá abajo. Sin esto el vendedor veía
+                  "sólo rectificado" y no sabía que el afilado real existía. */}
+              {item.herramienta === 'fresa' && item.servicio === 'rectificado' ? (
+                <Aviso tono="info" titulo="El afilado de fresa es rectificado">
+                  Se cobra como RECTIFICADO del diámetro exterior. Si sólo hay que afilar la cara del
+                  diente, buscá «AFILADO FRESA» acá abajo y tocá el código.
+                </Aviso>
+              ) : null}
+
               {/* Buscador de código de cómputo, SIEMPRE visible: se escribe el
                   número o la descripción y se toca el que va; queda puesto aunque
                   no sea el que recomienda la medida. Antes estaba escondido tras
