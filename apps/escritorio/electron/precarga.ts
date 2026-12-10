@@ -44,7 +44,15 @@ contextBridge.exposeInMainWorld('woodtools', {
    * que tiene acceso a disco; el renderer recibe el PDF en base64 y lo baja como
    * archivo. No pasa por la base de datos ni por la cola de impresión.
    */
-  generarReporte: (parametros: { reporte: string }): Promise<{
+  generarReporte: (parametros: {
+    reporte: string
+    // Mapas que trae el renderer de la base de la app (el Gestión no tiene zona ni
+    // las direcciones de envío curadas). El proceso principal los usa para las
+    // columnas Zona y Envío del listado.
+    zonasPorCodigo?: Record<string, string>
+    zonasPorLocalidad?: Record<string, string>
+    direccionesPorCodigo?: Record<string, Array<{ d: string; t: string; p: boolean }>>
+  }): Promise<{
     ok: boolean
     transitorio?: boolean
     motivo?: string

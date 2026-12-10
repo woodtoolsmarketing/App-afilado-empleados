@@ -41,7 +41,12 @@ interface Window {
      * Genera un reporte del Gestión en el proceso principal (lee sus .dbf) y
      * devuelve el PDF en base64 para que el renderer lo baje como archivo.
      */
-    generarReporte?: (parametros: { reporte: string }) => Promise<{
+    generarReporte?: (parametros: {
+      reporte: string
+      zonasPorCodigo?: Record<string, string>
+      zonasPorLocalidad?: Record<string, string>
+      direccionesPorCodigo?: Record<string, Array<{ d: string; t: string; p: boolean }>>
+    }) => Promise<{
       ok: boolean
       transitorio?: boolean
       motivo?: string

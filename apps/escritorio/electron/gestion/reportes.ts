@@ -77,21 +77,84 @@ const escapar = (s: string): string => (s || '').replace(/[&<>]/g, (c) => MAPA_E
 export async function armarReporte(parametros: unknown): Promise<ReporteArmado> {
   const p = (parametros && typeof parametros === 'object' ? parametros : {}) as Record<string, unknown>
   const reporte = typeof p.reporte === 'string' ? p.reporte : ''
-  if (reporte === 'clientes_habilitados') return armarClientesHabilitados()
+  if (reporte === 'clientes_habilitados') return armarClientesHabilitados(p)
   if (reporte === 'existencias') return armarExistencias()
   return { ok: false, transitorio: false, motivo: `Reporte desconocido: ${reporte || '(vacío)'}` }
 }
 
-interface FilaCliente {
-  fein: string
-  cod: string
-  nom: string
-  loc: string
-  tel: string
-  cuit: string
+/** Una dirección de envío del cliente (de la tabla `direcciones` de la app). */
+interface Envio {
+  texto: string
+  principal: boolean
 }
 
-async function armarClientesHabilitados(): Promise<ReporteArmado> {
+interface FilaCliente {
+  cod: string
+  nom: string
+  dirFiscal: string
+  loc: string
+  zona: string
+  /** La zona no salió por código sino estimada por la localidad (se marca distinto). */
+  zonaEstim: boolean
+  tel: string
+  cuit: string
+  vendedor: string
+  /** Direcciones de envío (tabla `direcciones` de la app). Vacío = no tiene. */
+  envios: Envio[]
+}
+
+// Código del Gestión (D1CLIE) → código de la app: la app lo guarda SIN ceros a la
+// izquierda, así matchea los mapas de la app. /^0+/ matchea sólo los ceros iniciales:
+// "00000011702" → "11702"; "11702" no tiene match (queda igual). El `|| '0'` cubre
+// el borde de un código todo ceros. Tester: https://regex101.com/?regex=%5E0%2B&flags=g
+const sinCeros = (c: string): string => c.replace(/^0+/, '') || '0'
+const normLoc = (s: string): string => s.trim().toUpperCase()
+
+/**
+ * La zona NO vive en el Gestión: sale de la base de la app, que el renderer trae y
+ * pasa en `parametros` (ver ReportesGestion.tsx → RPC `reporte_datos_clientes`):
+ *   - `zonasPorCodigo`: código-sin-ceros → zona (la de la ficha del cliente).
+ *   - `zonasPorLocalidad`: LOCALIDAD → zona dominante, para estimar la de los pocos
+ *     clientes sin zona propia ("en todo caso que consulte por la dirección").
+ * Devuelve el resolvedor; `estim` marca cuando salió por localidad, no por código.
+ */
+function armarZona(p: Record<string, unknown>): (cod: string, loc: string) => { zona: string; estim: boolean } {
+  const porCodigo = (p.zonasPorCodigo && typeof p.zonasPorCodigo === 'object' ? p.zonasPorCodigo : {}) as Record<string, unknown>
+  const porLocalidad = (p.zonasPorLocalidad && typeof p.zonasPorLocalidad === 'object' ? p.zonasPorLocalidad : {}) as Record<string, unknown>
+  return (cod, loc) => {
+    const directa = porCodigo[sinCeros(cod)]
+    if (typeof directa === 'string' && directa) return { zona: directa, estim: false }
+    const estimada = porLocalidad[normLoc(loc)]
+    if (typeof estimada === 'string' && estimada) return { zona: estimada, estim: true }
+    return { zona: '', estim: false }
+  }
+}
+
+/**
+ * Direcciones de envío del cliente. NO están en el Gestión: salen de la tabla
+ * `direcciones` de la app (lugares de entrega curados y geocodificados), que el
+ * renderer trae por `parametros.direccionesPorCodigo` (código-sin-ceros → lista de
+ * `{ d: formateada, t: etiqueta, p: principal }`, con la principal primero).
+ */
+function armarEnvios(p: Record<string, unknown>): (cod: string) => Envio[] {
+  const mapa = (p.direccionesPorCodigo && typeof p.direccionesPorCodigo === 'object' ? p.direccionesPorCodigo : {}) as Record<string, unknown>
+  return (cod) => {
+    const lista = mapa[sinCeros(cod)]
+    if (!Array.isArray(lista)) return []
+    return lista
+      .map((x) => x as { d?: unknown; t?: unknown; p?: unknown })
+      .map((o) => {
+        const dir = typeof o.d === 'string' ? o.d : ''
+        const etiqueta = typeof o.t === 'string' ? o.t : ''
+        // "Principal" es redundante (ya se resalta); para el resto se muestra la etiqueta.
+        const prefijo = etiqueta && etiqueta.toLowerCase() !== 'principal' ? etiqueta + ': ' : ''
+        return { texto: prefijo + dir, principal: o.p === true }
+      })
+      .filter((e) => e.texto.length > 0)
+  }
+}
+
+async function armarClientesHabilitados(p: Record<string, unknown>): Promise<ReporteArmado> {
   const origen = path.join(dirGestion(), 'GVF001.DBF')
   const backup = dirBackup() ? path.join(dirBackup() as string, 'GVF001.DBF') : undefined
 
@@ -114,22 +177,45 @@ async function armarClientesHabilitados(): Promise<ReporteArmado> {
       return { ok: false, transitorio: false, motivo: 'La tabla de clientes del Gestión no tiene las columnas esperadas.' }
     }
 
-    const filas: FilaCliente[] = t.activos().map((i) => ({
-      fein: t.valor(i, 'D1FEIN'),
-      cod: t.valor(i, 'D1CLIE'),
-      nom: t.valor(i, 'D1NOMB'),
-      loc: t.valor(i, 'D1LOCA'),
-      tel: t.valor(i, 'D1TELE'),
-      cuit: t.valor(i, 'D1CUIT'),
-    }))
+    const activos = t.activos()
     // Una tabla sin NINGÚN cliente activo no es un estado real (hay miles): es una
     // recarga/ZAP del Gestión en curso. Transitorio: no subir un PDF vacío.
-    if (filas.length === 0) {
+    if (activos.length === 0) {
       return { ok: false, transitorio: true, motivo: 'El Gestión devolvió 0 clientes (¿carga en curso?); se reintenta solo.' }
     }
+
+    // Enriquecimiento (no crítico): nombre del vendedor (GVF002). La zona y las
+    // direcciones de envío vienen de la base de la app, por `parametros`.
+    const vendedores = await snapshotMapa('GVF002.DBF', 'wt-gvf002', 'D2CODI', 'D2NOMB')
+    const zonaDe = armarZona(p)
+    const envioDe = armarEnvios(p)
+    const tieneDir1 = t.tiene('D1DIR1')
+    const tieneVend = t.tiene('D1VEND')
+
     // Habilitado = sin fecha de baja (D1FEIN vacío). Con fecha = inhabilitado.
-    const habilitados = filas.filter((f) => !f.fein).sort((a, b) => a.cod.localeCompare(b.cod))
-    const inhabilitados = filas.length - habilitados.length
+    const habilitados: FilaCliente[] = activos
+      .filter((i) => !t.valor(i, 'D1FEIN'))
+      .map((i) => {
+        const cod = t.valor(i, 'D1CLIE')
+        const loc = t.valor(i, 'D1LOCA')
+        const z = zonaDe(cod, loc)
+        // D1VEND "000" = WOOD TOOLS SRL (cuenta de la casa): no es un vendedor asignado.
+        const vendCod = tieneVend ? t.valor(i, 'D1VEND') : ''
+        return {
+          cod,
+          nom: t.valor(i, 'D1NOMB'),
+          dirFiscal: tieneDir1 ? t.valor(i, 'D1DIR1') : '',
+          loc,
+          zona: z.zona,
+          zonaEstim: z.estim,
+          tel: t.valor(i, 'D1TELE'),
+          cuit: t.valor(i, 'D1CUIT'),
+          vendedor: vendCod && vendCod !== '000' ? vendedores.get(vendCod) ?? '' : '',
+          envios: envioDe(cod),
+        }
+      })
+      .sort((a, b) => a.cod.localeCompare(b.cod))
+    const inhabilitados = activos.length - habilitados.length
 
     const ahora = new Date()
     const asOf = snap.asOf ?? ahora
@@ -157,37 +243,87 @@ async function armarClientesHabilitados(): Promise<ReporteArmado> {
   }
 }
 
+// Celda de zona: vacía si no hay; la estimada por localidad va en gris/itálica.
+function celdaZona(zona: string, estim: boolean): string {
+  if (!zona) return ''
+  const texto = escapar(zona)
+  return estim ? `<span class="zest">${texto}</span>` : texto
+}
+
 function htmlClientes(filas: FilaCliente[], asOf: Date, fuente: 'vivo' | 'backup'): string {
+  const COLS = 8
+  const estimadas = filas.filter((f) => f.zonaEstim).length
+  const conEnvio = filas.filter((f) => f.envios.length > 0).length
+
   const cuerpo = filas
-    .map(
-      (r) =>
-        `<tr><td>${escapar(r.cod)}</td><td>${escapar(r.nom)}</td><td>${escapar(r.loc)}</td>` +
-        `<td>${escapar(r.tel)}</td><td>${escapar(r.cuit)}</td></tr>`,
-    )
+    .map((r) => {
+      const zonaCell = celdaZona(r.zona, r.zonaEstim)
+      const fila =
+        `<tr>` +
+        `<td class="cod">${escapar(r.cod)}</td>` +
+        `<td>${escapar(r.nom)}</td>` +
+        `<td>${escapar(r.dirFiscal)}</td>` +
+        `<td>${escapar(r.loc)}</td>` +
+        `<td class="zona">${zonaCell}</td>` +
+        `<td class="tel">${escapar(r.tel)}</td>` +
+        `<td class="cuit">${escapar(r.cuit)}</td>` +
+        `<td>${escapar(r.vendedor)}</td>` +
+        `</tr>`
+      // Las direcciones de envío van en un renglón aparte a lo ancho, sólo cuando el
+      // cliente tiene. El primer <td> vacío deja la sangría bajo la razón social; la
+      // principal se resalta.
+      const envioRow = r.envios.length
+        ? `<tr class="ent"><td></td><td colspan="${COLS - 1}">` +
+          `<span class="etq">Envío:</span> ` +
+          r.envios
+            .map((e) => `<span class="dir${e.principal ? ' pr' : ''}">${escapar(e.texto)}</span>`)
+            .join('<span class="sep"> · </span>') +
+          `</td></tr>`
+        : ''
+      return `<tbody class="cli">${fila}${envioRow}</tbody>`
+    })
     .join('')
+
   const sello = `${dos(asOf.getDate())}-${dos(asOf.getMonth() + 1)}-${asOf.getFullYear()} ${hhmm(asOf)}`
   const marca = fuente === 'backup' ? 'backup' : 'base viva'
+  const notaZona =
+    estimadas > 0
+      ? ` &nbsp;·&nbsp; <span class="zest">zona en gris</span> = estimada por la localidad (${estimadas})`
+      : ''
 
-  // Chromium repite el <thead> en cada página al imprimir: el encabezado de
-  // columnas sale arriba de cada hoja sin que haya que paginar a mano.
+  // Chromium repite el <thead> en cada página al imprimir. Un <tbody class="cli">
+  // por cliente, con `break-inside: avoid`, mantiene su fila de datos y el renglón
+  // de entrega juntos en la misma hoja —el default `break-inside: auto` los
+  // separaría, dejando el "Envío:" huérfano arriba de la página siguiente— y
+  // permite rayar por cliente.
   return `<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><style>
- @page { size: A4; margin: 14mm 10mm; }
+ @page { size: A4 landscape; margin: 10mm 8mm; }
  * { -webkit-print-color-adjust: exact; }
- body { font: 8px/1.35 'Courier New', monospace; color: #000; margin: 0; }
+ body { font: 8px/1.3 'Courier New', monospace; color: #000; margin: 0; }
  h1 { font: 700 15px system-ui, sans-serif; text-align: center; margin: 0; }
  .sub { font: 11px system-ui, sans-serif; text-align: center; margin: 2px 0 0; }
  .meta { font: 8px system-ui, sans-serif; text-align: center; color: #666; margin: 2px 0 8px; }
- table { width: 100%; border-collapse: collapse; }
+ table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+ col.cod { width: 6%; } col.nom { width: 20%; } col.fis { width: 21%; } col.loc { width: 12%; }
+ col.zona { width: 5%; } col.tel { width: 10%; } col.cuit { width: 11%; } col.ven { width: 15%; }
  thead th { font: 700 7px system-ui, sans-serif; text-align: left; border-bottom: 1px solid #000; padding: 2px 5px; }
- tbody td { padding: 1px 5px; white-space: nowrap; overflow: hidden; vertical-align: top; }
- tbody tr:nth-child(even) { background: #f3f3f3; }
+ tbody.cli { break-inside: avoid; }
+ tbody.cli td { padding: 1px 5px; vertical-align: top; overflow: hidden; overflow-wrap: anywhere; }
+ tbody.cli td.cod, tbody.cli td.zona, tbody.cli td.tel, tbody.cli td.cuit { white-space: nowrap; }
+ tbody.cli:nth-of-type(even) td { background: #f3f3f3; }
+ .zest { color: #999; font-style: italic; }
+ tr.ent td { padding: 0 5px 2px 5px; font: 7px/1.25 system-ui, sans-serif; color: #444; white-space: normal; }
+ tr.ent .etq { font-weight: 700; color: #222; }
+ tr.ent .dir.pr { font-weight: 700; color: #000; }
+ tr.ent .sep { color: #aaa; }
 </style></head><body>
 <h1>WOOD TOOLS SRL</h1>
 <div class="sub">Listado de Clientes Habilitados</div>
-<div class="meta">Total: ${filas.length} clientes habilitados &nbsp;·&nbsp; Datos al ${sello} (fuente: ${marca})</div>
+<div class="meta">Total: ${filas.length} habilitados &nbsp;·&nbsp; ${conEnvio} con dirección de envío &nbsp;·&nbsp; Datos al ${sello} (fuente: ${marca})${notaZona}</div>
 <table>
-<thead><tr><th>Código</th><th>Razón Social</th><th>Localidad</th><th>Teléfono</th><th>CUIT</th></tr></thead>
-<tbody>${cuerpo}</tbody>
+<colgroup><col class="cod"><col class="nom"><col class="fis"><col class="loc"><col class="zona"><col class="tel"><col class="cuit"><col class="ven"></colgroup>
+<thead><tr><th>Código</th><th>Razón Social</th><th>Dirección fiscal</th><th>Localidad</th><th>Zona</th><th>Teléfono</th><th>CUIT</th><th>Vendedor</th></tr></thead>
+${cuerpo}
 </table>
 </body></html>`
 }

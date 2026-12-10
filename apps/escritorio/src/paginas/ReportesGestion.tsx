@@ -1,5 +1,7 @@
 import { useState } from 'react'
 
+import { supabase } from '../nucleo/supabase'
+
 /**
  * Reportes del Gestión (sólo admin).
  *
@@ -19,7 +21,8 @@ const REPORTES = [
   {
     clave: 'clientes_habilitados',
     titulo: 'Listado de clientes habilitados',
-    detalle: 'Todos los clientes activos del Gestión (código, razón social, localidad, teléfono, CUIT).',
+    detalle:
+      'Todos los clientes habilitados del Gestión: código, razón social, dirección fiscal, localidad, zona, teléfono, CUIT, vendedor y direcciones de envío.',
   },
   {
     clave: 'existencias',
@@ -60,7 +63,29 @@ export function PaginaReportesGestion() {
     }
     setGenerando(clave)
     try {
-      const r = await generarReporte({ reporte: clave })
+      // La zona y las direcciones de envío no viven en el Gestión: las trae la base
+      // de la app (RPC reporte_datos_clientes) y se las pasamos al proceso principal,
+      // que arma el PDF. Si la RPC falla, el reporte sale igual —sin esas columnas.
+      const parametros: {
+        reporte: string
+        zonasPorCodigo?: Record<string, string>
+        zonasPorLocalidad?: Record<string, string>
+        direccionesPorCodigo?: Record<string, Array<{ d: string; t: string; p: boolean }>>
+      } = { reporte: clave }
+      if (clave === 'clientes_habilitados') {
+        const { data, error } = await supabase.rpc('reporte_datos_clientes')
+        if (!error) {
+          const mapa = (data ?? {}) as {
+            porCodigo?: Record<string, string>
+            porLocalidad?: Record<string, string>
+            direccionesPorCodigo?: Record<string, Array<{ d: string; t: string; p: boolean }>>
+          }
+          parametros.zonasPorCodigo = mapa.porCodigo ?? {}
+          parametros.zonasPorLocalidad = mapa.porLocalidad ?? {}
+          parametros.direccionesPorCodigo = mapa.direccionesPorCodigo ?? {}
+        }
+      }
+      const r = await generarReporte(parametros)
       if (!r.ok || !r.pdfBase64 || !r.nombre) {
         const pasajero = r.motivo ?? 'El Gestión está cargando datos; probá de nuevo en un momento.'
         const permanente = r.motivo ?? 'No se pudo generar el reporte.'
