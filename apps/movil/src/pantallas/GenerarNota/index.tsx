@@ -590,6 +590,25 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
     })
   }
 
+  // Al elegir un artículo sin stock cuando el cliente espera la importación: se agrega
+  // la observación fija una sola vez, ocupando el primer renglón vacío (y manteniendo
+  // el vacío final que usa `escribirObservacion` para seguir sumando).
+  function marcarEsperaImportacion() {
+    const etiqueta = 'Espera importación'
+    setObservaciones((previas) => {
+      if (previas.some((o) => o.trim().toLowerCase() === etiqueta.toLowerCase())) return previas
+      const nuevas = previas.slice()
+      const vacio = nuevas.findIndex((o) => !o.trim())
+      if (vacio < 0) {
+        if (nuevas.length < MAXIMO_RENGLONES) nuevas.push(etiqueta)
+        return nuevas
+      }
+      nuevas[vacio] = etiqueta
+      if (vacio === nuevas.length - 1 && nuevas.length < MAXIMO_RENGLONES) nuevas.push('')
+      return nuevas
+    })
+  }
+
   /** Las que efectivamente van a la nota: el renglón vacío del final no cuenta. */
   const observacionesCargadas = observaciones.filter((o) => o.trim())
 
@@ -1885,6 +1904,7 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                           key={activo}
                           item={renglon}
                           alCambiar={cambiarItem}
+                          alEsperaImportacion={marcarEsperaImportacion}
                           errores={errores}
                           tipoCambio={cambioEnUso}
                         />
@@ -2523,11 +2543,14 @@ const CARACT_RECLAMO: {
 function FormularioVenta({
   item,
   alCambiar,
+  alEsperaImportacion,
   errores,
   tipoCambio,
 }: {
   item: FormularioItemNota
   alCambiar: (c: Partial<FormularioItemNota>) => void
+  /** Se llama al elegir un artículo SIN stock cuando el cliente espera la importación. */
+  alEsperaImportacion?: () => void
   errores: Record<string, string | undefined>
   tipoCambio: number
 }) {
@@ -2676,6 +2699,7 @@ function FormularioVenta({
       <BuscadorArticulo
         item={item}
         alElegir={alCambiar}
+        alEsperaImportacion={alEsperaImportacion}
         tipoCambio={tipoCambio}
         error={errores.codigo_herramienta}
       />

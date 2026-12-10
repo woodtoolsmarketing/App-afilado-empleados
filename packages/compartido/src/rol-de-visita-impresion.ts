@@ -99,6 +99,19 @@ const RENGLON_VACIO = (): RenglonRolDeVisita => ({
 })
 
 /**
+ * Reemplaza las etiquetas internas del parte por el texto corto del rol, SIN tocar
+ * lo guardado en la visita. La observación se congela con frases largas que la
+ * validación exige (mínimo de palabras): "Se visitó al cliente…" y "no tenía nada
+ * para dejar". En el rol mostramos "Visitado" y "…para retirar". Es presentación:
+ * el texto almacenado no cambia.
+ */
+function etiquetasDeRolVisibles(texto: string): string {
+  return texto
+    .replace(/Se visitó al cliente/g, 'Visitado')
+    .replace(/no tenía nada para dejar/g, 'no tenía nada para retirar')
+}
+
+/**
  * La observación de una visita, con las CANTIDADES al día.
  *
  * El problema: la observación se congela al registrar la visita, con el formato
@@ -128,7 +141,7 @@ export function observacionConCantidades(
   renglones: RenglonParaResumen[] | undefined,
 ): string {
   const base = visita.observacion
-  if (!renglones || renglones.length === 0) return base
+  if (!renglones || renglones.length === 0) return etiquetasDeRolVisibles(base)
 
   const viejos = resumenFormatoAnterior(renglones)
   const nuevos = resumenDeRenglonesDeVisita(renglones)
@@ -145,7 +158,7 @@ export function observacionConCantidades(
       out = out.replace(viejo, nuevo)
     }
   }
-  return out
+  return etiquetasDeRolVisibles(out)
 }
 
 /**

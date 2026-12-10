@@ -19,6 +19,7 @@ import { marcarPaso } from '../../servicios/telemetria'
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -61,11 +62,14 @@ import { hojaDeTema, usarTema } from '../../nucleo/tema'
 export function BuscadorArticulo({
   item,
   alElegir,
+  alEsperaImportacion,
   tipoCambio,
   error,
 }: {
   item: FormularioItemNota
   alElegir: (cambios: Partial<FormularioItemNota>) => void
+  /** Se llama al elegir un artículo SIN stock cuando el cliente espera la importación. */
+  alEsperaImportacion?: () => void
   /** Para mostrar en pesos lo que la lista tiene en dólares. */
   tipoCambio: number
   error?: string
@@ -140,6 +144,7 @@ export function BuscadorArticulo({
         <VentanaBusqueda
           item={item}
           tipoCambio={tipoCambio}
+          alEsperaImportacion={alEsperaImportacion}
           alElegir={(cambios) => {
             alElegir(cambios)
             setAbierto(false)
@@ -158,11 +163,13 @@ export function BuscadorArticulo({
 function VentanaBusqueda({
   item,
   alElegir,
+  alEsperaImportacion,
   alCerrar,
   tipoCambio,
 }: {
   item: FormularioItemNota
   alElegir: (cambios: Partial<FormularioItemNota>) => void
+  alEsperaImportacion?: () => void
   alCerrar: () => void
   tipoCambio: number
 }) {
@@ -303,9 +310,6 @@ function VentanaBusqueda({
    * no trae, para no dejar puestas las medidas del anterior.
    */
   function elegir(a: ArticuloCatalogo) {
-    // No se vende lo que no hay: un producto agotado ni llega acá —su fila está
-    // deshabilitada—, pero el guard lo deja explícito.
-    if (nivelDeStock(a.stock) === 'agotado') return
     const c = caracteristicasDeArticulo(a.descripcion, a.medida)
     // En una VENTA de sierra la marca SIGUE al artículo elegido: la que sale del
     // código (LG3D es Freud, SSK es Shark), y si el código no la dice, se limpia
@@ -313,23 +317,46 @@ function VentanaBusqueda({
     // reclamo la trae el cliente, así que no se toca la que el vendedor eligió.
     const esVentaSierra = item.servicio === 'venta' && item.herramienta === 'sierra'
     const nuevaMarca = esVentaSierra ? marcaDeCodigo(a.codigo) : item.sierra_marca
-    alElegir({
-      codigo_herramienta: a.codigo,
-      ...(esDescripcionSugerida(item.descripcion)
-        ? { descripcion: descripcionSugerida(item.herramienta, item.servicio, null, nuevaMarca) }
-        : {}),
-      ...(esVentaSierra ? { sierra_marca: nuevaMarca } : {}),
-      descripcion_catalogo: a.descripcion,
-      precio: String(a.precio),
-      moneda: a.moneda === 'USD' ? 'USD' : 'ARS',
-      diametro_exterior: c.diametro_exterior ?? '',
-      diametro_interior_catalogo: c.diametro_interior ?? '',
-      ancho_corte: c.ancho_corte ?? '',
-      cantidad_dientes: c.dientes ?? '',
-      largo: c.largo ?? '',
-      ancho: c.ancho ?? '',
-      espesor: c.espesor ?? '',
-    })
+    const cargar = () =>
+      alElegir({
+        codigo_herramienta: a.codigo,
+        ...(esDescripcionSugerida(item.descripcion)
+          ? { descripcion: descripcionSugerida(item.herramienta, item.servicio, null, nuevaMarca) }
+          : {}),
+        ...(esVentaSierra ? { sierra_marca: nuevaMarca } : {}),
+        descripcion_catalogo: a.descripcion,
+        precio: String(a.precio),
+        moneda: a.moneda === 'USD' ? 'USD' : 'ARS',
+        diametro_exterior: c.diametro_exterior ?? '',
+        diametro_interior_catalogo: c.diametro_interior ?? '',
+        ancho_corte: c.ancho_corte ?? '',
+        cantidad_dientes: c.dientes ?? '',
+        largo: c.largo ?? '',
+        ancho: c.ancho ?? '',
+        espesor: c.espesor ?? '',
+      })
+
+    // Sin stock: antes no se podía elegir. Ahora se pregunta si el cliente espera la
+    // importación; si dice que sí, se carga igual y se marca la observación.
+    if (nivelDeStock(a.stock) === 'agotado') {
+      Alert.alert(
+        `${a.codigo} no tiene stock`,
+        '¿El cliente espera la importación?',
+        [
+          { text: 'No', style: 'cancel' },
+          {
+            text: 'Sí, espera importación',
+            onPress: () => {
+              cargar()
+              alEsperaImportacion?.()
+            },
+          },
+        ],
+        { cancelable: true },
+      )
+      return
+    }
+    cargar()
   }
 
   /**
@@ -614,12 +641,10 @@ function FilaMedida({
   return (
     <Pressable
       onPress={alTocar}
-      disabled={agotado}
       accessibilityRole="button"
-      accessibilityState={{ disabled: agotado }}
       accessibilityLabel={
         agotado
-          ? `${articulo.codigo}, ${articulo.descripcion}, sin stock, no disponible`
+          ? `${articulo.codigo}, ${articulo.descripcion}, sin stock, tocá si el cliente espera importación`
           : bajo
             ? `${articulo.codigo}, ${articulo.descripcion}, quedan ${articulo.stock}`
             : `${articulo.codigo}, ${articulo.descripcion}`
@@ -627,7 +652,7 @@ function FilaMedida({
       style={({ pressed }) => [
         estilos.fila,
         agotado && estilos.filaAgotada,
-        pressed && !agotado && estilos.tocada,
+        pressed && estilos.tocada,
       ]}
     >
       <View style={estilos.filaCabecera}>
@@ -642,11 +667,12 @@ function FilaMedida({
       <Text style={estilos.descripcion} numberOfLines={1}>
         {articulo.descripcion}
       </Text>
-      {/* El semáforo de stock: lo agotado se ofrece opaco y no se puede elegir;
-          con pocas unidades se avisa cuántas quedan para que el vendedor no se
-          quede corto. Lo que la oficina no trackea (stock null) no dice nada. */}
+      {/* El semáforo de stock: lo agotado se ofrece opaco pero SÍ se puede tocar
+          (al tocarlo pregunta si el cliente espera la importación); con pocas
+          unidades se avisa cuántas quedan para que el vendedor no se quede corto.
+          Lo que la oficina no trackea (stock null) no dice nada. */}
       {agotado ? (
-        <Text style={estilos.sinStock}>⚠ SIN STOCK — no disponible</Text>
+        <Text style={estilos.sinStock}>⚠ SIN STOCK — tocá si el cliente espera importación</Text>
       ) : bajo ? (
         <Text style={estilos.pocoStock}>{`⚠ Quedan ${articulo.stock}`}</Text>
       ) : null}
