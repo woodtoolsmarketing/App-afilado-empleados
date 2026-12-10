@@ -438,6 +438,86 @@ body {
   color: var(--blanco);
 }
 
+/* ── Grupos plegables de la barra lateral (acordeón) ──────────────────────── */
+.grupo-lateral {
+  display: flex;
+  flex-direction: column;
+}
+/* El encabezado del grupo: mismo gesto que un enlace, pero es un botón que
+   despliega/pliega. En mayúsculas y un pelo más chico para que lea como título. */
+.grupo-lateral-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  border-radius: var(--radio-sm);
+  cursor: pointer;
+  font-family: var(--fuente-titulo);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  transition: background var(--transicion), color var(--transicion);
+}
+.grupo-lateral-cabecera:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+/* Cuando la pantalla actual vive en este grupo, el título se resalta (útil si el
+   grupo está plegado). */
+.grupo-lateral-cabecera.tiene-activa {
+  color: var(--blanco);
+}
+.grupo-lateral-titulo {
+  flex: 1 1 auto;
+  text-align: left;
+}
+.grupo-chevron {
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition: transform var(--transicion);
+}
+.grupo-chevron.abierto {
+  transform: rotate(90deg);
+}
+/* El despliegue sin saber el alto: grid 0fr → 1fr (lo anima el navegador). El
+   hijo con overflow:hidden es lo que recorta mientras colapsa. */
+.grupo-lateral-items {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--transicion);
+}
+.grupo-lateral-items.abierto {
+  grid-template-rows: 1fr;
+}
+.grupo-lateral-items-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* Los hijos entran un poco respecto del encabezado. */
+.grupo-lateral-items .enlace-lateral {
+  margin-left: 12px;
+  font-size: 13px;
+}
+/* El sub-nivel (Historial dentro de Retiros): más adentro y con una guía fina. */
+.grupo-lateral-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 26px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+}
+.grupo-lateral-sub .enlace-lateral {
+  margin-left: 0;
+  font-size: 12.5px;
+}
+
 .contenido {
   background: var(--fondo);
   overflow-y: auto;

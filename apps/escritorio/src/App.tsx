@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ClaveFuncionPanel, RolUsuario } from '@woodtools/compartido'
 
@@ -218,12 +219,12 @@ export function App() {
           />
           <Route path="/clientes-mapa" element={gate('panel_mapa_clientes', <PaginaMapaClientes />)} />
           <Route path="/problemas" element={gate('panel_problemas', <PaginaProblemas soloLectura={!sesion.esAdmin} />)} />
+          {/* Actualizaciones la ve cualquiera (no entra al catálogo de permisos):
+              al admin le da la gestión completa de la flota; al resto, sólo la
+              tarjeta para buscar/ver la versión del panel. */}
           <Route
             path="/actualizaciones"
-            element={gate(
-              'panel_actualizaciones',
-              <PaginaActualizaciones soloLectura={!sesion.esAdmin} />,
-            )}
+            element={<PaginaActualizaciones soloLectura={!sesion.esAdmin} />}
           />
           {/* El reporte / mapa de calor de tiempos: sólo quien tiene el flag
               `ve_reporte_tiempos` (hoy Admin Master y Ariel Sosa #12). Gateado
@@ -490,65 +491,100 @@ function BarraLateral({
     refetchInterval: 60_000,
   })
 
-  // Cada enlace sabe a qué permiso de panel pertenece. El Tablero no tiene
-  // permiso (lo ve cualquiera que entre); Permisos es `soloAdmin`. El resto se
-  // esconde si el rol no lo tiene habilitado (admin ve todo).
-  const enlaces: Array<{
-    a: string
-    icono: NombreIcono
-    texto: string
-    globo?: number
-    permiso?: ClaveFuncionPanel
-    soloAdmin?: boolean
-    soloReporteTiempos?: boolean
-    solo27o12?: boolean
-    soloRetiros?: boolean
-  }> = [
+  // Qué ve este rol para cada enlace (mismo criterio de siempre): admin ve todo;
+  // Permisos/Backup/Edición de cliente/Reportes del Gestión son soloAdmin; los de
+  // diagnóstico van por flag/usuario; el resto, lo que el rol tenga habilitado.
+  const seVe = (e: Enlace): boolean => {
+    if (e.soloAdmin) return esAdmin
+    if (e.soloReporteTiempos) return veReporteTiempos
+    if (e.solo27o12) return ve27o12
+    if (e.soloRetiros) return apruebaRetiros || veRetiros
+    if (e.permiso) return puedeVer(e.permiso)
+    return true
+  }
+
+  // Sueltos arriba de todo.
+  const superiores: Enlace[] = [
     { a: '/', icono: 'tablero', texto: 'Tablero' },
-    { a: '/retiros', icono: 'retiros', texto: 'Retiros a autorizar', globo: retirosPend, soloRetiros: true },
-    { a: '/historial-retiros', icono: 'historial', texto: 'Historial de retiros', soloRetiros: true },
-    { a: '/reporte-tiempos', icono: 'reporte-tiempos', texto: 'Reporte de tiempos', soloReporteTiempos: true },
-    { a: '/ventas/datos-tecnicos', icono: 'datos-tecnicos', texto: 'Cargar datos técnicos', permiso: 'panel_ventas_datos_tecnicos' },
-    { a: '/ventas/reporte-tecnico', icono: 'reporte-tecnico', texto: 'Reporte técnico', permiso: 'panel_ventas_reporte_tecnico' },
-    { a: '/ventas/cotizacion', icono: 'cotizacion', texto: 'Cotización', permiso: 'panel_ventas_cotizaciones' },
     { a: '/mapa', icono: 'navegacion', texto: 'Mapa en vivo', permiso: 'panel_mapa_en_vivo' },
-    { a: '/estado-seguimiento', icono: 'seguimiento', texto: 'Estado de geolocalización', solo27o12: true },
-    { a: '/clientes-mapa', icono: 'mapa', texto: 'Mapa', permiso: 'panel_mapa_clientes' },
-    { a: '/notas', icono: 'notas', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
-    { a: '/cola-impresion', icono: 'cola-impresion', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
-    { a: '/reportes-gestion', icono: 'reporte-tecnico', texto: 'Reportes del Gestión', soloAdmin: true },
-    { a: '/roles', icono: 'roles-visita', texto: 'Roles de visita', permiso: 'panel_roles_visita' },
-    { a: '/cobranzas', icono: 'cobranzas', texto: 'Cobranzas de los vendedores', permiso: 'panel_cobranzas' },
-    { a: '/rol-maestro', icono: 'rol-maestro', texto: 'Rol maestro', permiso: 'panel_rol_maestro' },
-    { a: '/clientes', icono: 'clientes', texto: 'Clientes', permiso: 'panel_clientes' },
-    { a: '/permisos-edicion', icono: 'ediciones', texto: 'Ediciones de clientes', globo: edicionesPend, soloAdmin: true },
-    { a: '/clientes-a-confirmar', icono: 'clientes-nuevos', texto: 'Clientes a confirmar', globo: clientesAConfirmar, permiso: 'panel_clientes_a_confirmar' },
-    { a: '/modificaciones', icono: 'modificaciones', texto: 'Modificaciones', permiso: 'panel_modificaciones' },
-    { a: '/cambios-direccion', icono: 'cambios-direccion', texto: 'Cambios de dirección', globo: cambiosDir, permiso: 'panel_cambios_direccion' },
-    { a: '/lugares-entrega', icono: 'lugares-entrega', texto: 'Lugares de entrega a cargar', globo: lugaresCrudo, permiso: 'panel_lugares_entrega_cargar' },
-    { a: '/usuarios', icono: 'usuarios', texto: 'Usuarios', globo: pendientes, permiso: 'panel_usuarios' },
-    { a: '/permisos', icono: 'permisos', texto: 'Permisos', soloAdmin: true },
-    { a: '/backup', icono: 'backup', texto: 'Backup', soloAdmin: true },
-    { a: '/a-confirmar', icono: 'a-confirmar', texto: 'A confirmar', globo: aConfirmar, permiso: 'panel_articulos_confirmar' },
-    { a: '/stock', icono: 'stock', texto: 'Stock', globo: stockBajo, permiso: 'panel_stock' },
-    { a: '/recibos', icono: 'recibos', texto: 'Recibos internos', globo: recibosAtender, permiso: 'panel_recibos_internos' },
-    { a: '/problemas', icono: 'problemas', texto: 'Problemas', globo: problemas, permiso: 'panel_problemas' },
-    { a: '/actualizaciones', icono: 'actualizaciones', texto: 'Actualizaciones', permiso: 'panel_actualizaciones' },
   ]
 
-  const visibles = enlaces.filter((e) =>
-    e.soloAdmin
-      ? esAdmin
-      : e.soloReporteTiempos
-        ? veReporteTiempos
-        : e.solo27o12
-          ? ve27o12
-          : e.soloRetiros
-            ? apruebaRetiros || veRetiros
-            : e.permiso
-              ? puedeVer(e.permiso)
-              : true,
-  )
+  // Los grupos plegables (acordeón). El orden de adentro respeta el pedido; cada
+  // ítem conserva su permiso (si el rol no lo tiene, no aparece, y un grupo que
+  // queda sin ítems se esconde). "Historial de retiros" va anidado dentro de
+  // "Retiros a autorizar". Los de diagnóstico (Reporte de tiempos / Estado de
+  // geolocalización) viven en Administradores pero sólo los ven sus usuarios (#27/#12).
+  const grupos: Grupo[] = [
+    {
+      titulo: 'Administradores',
+      icono: 'permisos',
+      items: [
+        { a: '/roles', icono: 'roles-visita', texto: 'Roles de visita', permiso: 'panel_roles_visita' },
+        { a: '/cobranzas', icono: 'cobranzas', texto: 'Cobranzas de los vendedores', permiso: 'panel_cobranzas' },
+        {
+          a: '/retiros',
+          icono: 'retiros',
+          texto: 'Retiros a autorizar',
+          globo: retirosPend,
+          soloRetiros: true,
+          sub: [{ a: '/historial-retiros', icono: 'historial', texto: 'Historial de retiros', soloRetiros: true }],
+        },
+        { a: '/rol-maestro', icono: 'rol-maestro', texto: 'Rol maestro', permiso: 'panel_rol_maestro' },
+        { a: '/clientes', icono: 'clientes', texto: 'Clientes', permiso: 'panel_clientes' },
+        { a: '/clientes-mapa', icono: 'mapa', texto: 'Mapa de clientes', permiso: 'panel_mapa_clientes' },
+        { a: '/modificaciones', icono: 'modificaciones', texto: 'Modificaciones', permiso: 'panel_modificaciones' },
+        { a: '/usuarios', icono: 'usuarios', texto: 'Usuarios', globo: pendientes, permiso: 'panel_usuarios' },
+        { a: '/permisos', icono: 'permisos', texto: 'Permisos', soloAdmin: true },
+        { a: '/backup', icono: 'backup', texto: 'Backup', soloAdmin: true },
+        { a: '/a-confirmar', icono: 'a-confirmar', texto: 'A confirmar', globo: aConfirmar, permiso: 'panel_articulos_confirmar' },
+        { a: '/problemas', icono: 'problemas', texto: 'Problemas', globo: problemas, permiso: 'panel_problemas' },
+        { a: '/reportes-gestion', icono: 'reporte-tecnico', texto: 'Reportes del Gestión', soloAdmin: true },
+        { a: '/reporte-tiempos', icono: 'reporte-tiempos', texto: 'Reporte de tiempos', soloReporteTiempos: true },
+        { a: '/estado-seguimiento', icono: 'seguimiento', texto: 'Estado de geolocalización', solo27o12: true },
+      ],
+    },
+    {
+      titulo: 'Ventas internas',
+      icono: 'datos-tecnicos',
+      items: [
+        { a: '/ventas/datos-tecnicos', icono: 'datos-tecnicos', texto: 'Cargar datos técnicos', permiso: 'panel_ventas_datos_tecnicos' },
+        { a: '/ventas/reporte-tecnico', icono: 'reporte-tecnico', texto: 'Historial de reportes/Cotizaciones', permiso: 'panel_ventas_reporte_tecnico' },
+        { a: '/ventas/cotizacion', icono: 'cotizacion', texto: 'Cotización', permiso: 'panel_ventas_cotizaciones' },
+      ],
+    },
+    {
+      titulo: 'Administración',
+      icono: 'notas',
+      items: [
+        { a: '/notas', icono: 'notas', texto: 'Notas de pedido', globo: sinCliente, permiso: 'panel_notas_pedido' },
+        { a: '/cola-impresion', icono: 'cola-impresion', texto: 'Cola de impresión', globo: aImprimir, permiso: 'panel_cola_impresion' },
+        { a: '/permisos-edicion', icono: 'ediciones', texto: 'Edición de cliente', globo: edicionesPend, soloAdmin: true },
+        { a: '/clientes-a-confirmar', icono: 'clientes-nuevos', texto: 'Cliente a confirmar', globo: clientesAConfirmar, permiso: 'panel_clientes_a_confirmar' },
+        { a: '/cambios-direccion', icono: 'cambios-direccion', texto: 'Cambios de dirección', globo: cambiosDir, permiso: 'panel_cambios_direccion' },
+        { a: '/lugares-entrega', icono: 'lugares-entrega', texto: 'Lugares de entrega a cargar', globo: lugaresCrudo, permiso: 'panel_lugares_entrega_cargar' },
+      ],
+    },
+    {
+      titulo: 'Pañol',
+      icono: 'stock',
+      items: [
+        { a: '/stock', icono: 'stock', texto: 'Stock', globo: stockBajo, permiso: 'panel_stock' },
+        { a: '/recibos', icono: 'recibos', texto: 'Recibos internos', globo: recibosAtender, permiso: 'panel_recibos_internos' },
+      ],
+    },
+  ]
+
+  // Suelta abajo: Actualizaciones la ve cualquiera (sin permiso).
+  const inferiores: Enlace[] = [{ a: '/actualizaciones', icono: 'actualizaciones', texto: 'Actualizaciones' }]
+
+  // Se filtra por rol: ítems visibles, subítems visibles, y se descartan los
+  // grupos que quedan sin nada.
+  const gruposVisibles = grupos
+    .map((g) => ({
+      ...g,
+      items: g.items.filter(seVe).map((e) => ({ ...e, sub: (e.sub ?? []).filter(seVe) })),
+    }))
+    .filter((g) => g.items.length > 0)
 
   return (
     <nav className="barra-lateral">
@@ -574,19 +610,14 @@ function BarraLateral({
         que parecía que el panel no dejaba cerrar sesión. Ahora el pie queda fijo.
       */}
       <div className="barra-lateral-lista">
-        {visibles.map((e) => (
-          <NavLink
-            key={e.a}
-            to={e.a}
-            end={e.a === '/'}
-            className={({ isActive }) => `enlace-lateral${isActive ? ' activo' : ''}`}
-          >
-            <span className="enlace-lateral-icono">
-              <Icono nombre={e.icono} tamano={19} />
-            </span>
-            {e.texto}
-            {e.globo ? <span className="globo">{e.globo}</span> : null}
-          </NavLink>
+        {superiores.filter(seVe).map((e) => (
+          <EnlaceLateral key={e.a} e={e} />
+        ))}
+        {gruposVisibles.map((g) => (
+          <GrupoLateral key={g.titulo} titulo={g.titulo} icono={g.icono} items={g.items} />
+        ))}
+        {inferiores.filter(seVe).map((e) => (
+          <EnlaceLateral key={e.a} e={e} />
         ))}
       </div>
 
@@ -604,5 +635,92 @@ function BarraLateral({
         </button>
       </div>
     </nav>
+  )
+}
+
+type Enlace = {
+  a: string
+  icono: NombreIcono
+  texto: string
+  globo?: number
+  permiso?: ClaveFuncionPanel
+  soloAdmin?: boolean
+  soloReporteTiempos?: boolean
+  solo27o12?: boolean
+  soloRetiros?: boolean
+  sub?: Enlace[]
+}
+
+type Grupo = { titulo: string; icono: NombreIcono; items: Enlace[] }
+
+// Un enlace de la barra (ícono + texto + globo opcional). El activo lo pinta solo
+// el NavLink.
+function EnlaceLateral({ e }: { e: Enlace }) {
+  return (
+    <NavLink
+      to={e.a}
+      end={e.a === '/'}
+      className={({ isActive }) => `enlace-lateral${isActive ? ' activo' : ''}`}
+    >
+      <span className="enlace-lateral-icono">
+        <Icono nombre={e.icono} tamano={19} />
+      </span>
+      {e.texto}
+      {e.globo ? <span className="globo">{e.globo}</span> : null}
+    </NavLink>
+  )
+}
+
+// Un grupo plegable (acordeón). Arranca abierto si la pantalla actual está
+// adentro, y se abre solo al navegar a una de sus secciones; por lo demás cada
+// grupo se pliega por su cuenta (no se cierran entre ellos).
+function GrupoLateral({ titulo, icono, items }: Grupo) {
+  const ubicacion = useLocation()
+  const rutas = items.flatMap((e) => [e.a, ...(e.sub ?? []).map((s) => s.a)])
+  const contieneActiva = rutas.includes(ubicacion.pathname)
+  const [abierto, setAbierto] = useState(contieneActiva)
+  useEffect(() => {
+    if (contieneActiva) setAbierto(true)
+  }, [contieneActiva])
+
+  return (
+    <div className="grupo-lateral">
+      <button
+        type="button"
+        className={`grupo-lateral-cabecera${contieneActiva ? ' tiene-activa' : ''}`}
+        onClick={() => setAbierto((v) => !v)}
+        aria-expanded={abierto}
+      >
+        <span className="enlace-lateral-icono">
+          <Icono nombre={icono} tamano={19} />
+        </span>
+        <span className="grupo-lateral-titulo">{titulo}</span>
+        <svg
+          className={`grupo-chevron${abierto ? ' abierto' : ''}`}
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div className={`grupo-lateral-items${abierto ? ' abierto' : ''}`}>
+        <div className="grupo-lateral-items-inner">
+          {items.map((e) => (
+            <Fragment key={e.a}>
+              <EnlaceLateral e={e} />
+              {e.sub && e.sub.length > 0 && (
+                <div className="grupo-lateral-sub">
+                  {e.sub.map((s) => (
+                    <EnlaceLateral key={s.a} e={s} />
+                  ))}
+                </div>
+              )}
+            </Fragment>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }

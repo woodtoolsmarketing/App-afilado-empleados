@@ -369,6 +369,20 @@ export function PaginaActualizaciones({ soloLectura }: { soloLectura: boolean })
 
   const exigida = minimaEditada ?? minima ?? '0.0.0'
 
+  // Los que no son admin ven sólo la tarjeta del panel ("buscar actualización /
+  // estás en la última versión"): nada de la gestión de la flota (versión mínima,
+  // OTA, compilar APK, dispositivos), que es exclusiva del admin.
+  if (soloLectura) {
+    return (
+      <>
+        <header className="encabezado">
+          <h1>Actualizaciones</h1>
+        </header>
+        <ActualizacionDelPanel />
+      </>
+    )
+  }
+
   return (
     <>
       <header className="encabezado">
