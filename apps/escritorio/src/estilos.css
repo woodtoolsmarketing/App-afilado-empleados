@@ -463,13 +463,19 @@ body {
   text-transform: uppercase;
   transition: background var(--transicion), color var(--transicion);
 }
-.grupo-lateral-cabecera:hover {
-  background: rgba(255, 255, 255, 0.13);
-}
-/* Cuando la pantalla actual vive en este grupo, el título se resalta (útil si el
-   grupo está plegado). */
+/* Cuando la pantalla actual vive en este grupo, el título se resalta en blanco
+   (útil sobre todo si el grupo está plegado). */
 .grupo-lateral-cabecera.tiene-activa {
   color: var(--blanco);
+}
+/* Al pasar el mouse el encabezado se vuelve pastilla blanca; el texto, el ícono y
+   el chevron pasan a ROJO para que se lean (si no quedaba blanco sobre blanco).
+   Va DESPUÉS de .tiene-activa para ganarle el color cuando el grupo está activo y
+   además con el mouse encima. */
+.grupo-lateral-cabecera:hover {
+  background: var(--blanco);
+  color: var(--rojo-oscuro);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 .grupo-lateral-titulo {
   flex: 1 1 auto;
