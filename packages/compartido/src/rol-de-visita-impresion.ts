@@ -103,7 +103,7 @@ const RENGLON_VACIO = (): RenglonRolDeVisita => ({
  * Relabela, SÓLO para mostrar/imprimir el rol, dos frases que quedaron congeladas
  * en la observación al registrar la visita:
  *   · "Se visitó al cliente…"      → "Visitado…"
- *   · "…no tenía nada para dejar"   → "…no tenía nada para retirar"
+ *   · "…no tenía nada para dejar"   → "…no tenía nada para retirar o vender"
  * El texto GUARDADO no se toca: `interno.observacion_valida` (un CHECK de la base)
  * exige un mínimo de palabras, y por eso la observación arranca con "Se visitó al
  * cliente" —la más corta ya pasa el filtro con margen; "Visitado." sola no pasaría—.
@@ -113,7 +113,7 @@ const RENGLON_VACIO = (): RenglonRolDeVisita => ({
 function etiquetasDeRolVisibles(texto: string): string {
   return texto
     .replace(/Se visitó al cliente/g, 'Visitado')
-    .replace(/no tenía nada para dejar/g, 'no tenía nada para retirar')
+    .replace(/no tenía nada para dejar/g, 'no tenía nada para retirar o vender')
 }
 
 /**
