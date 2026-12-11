@@ -2,7 +2,7 @@ import { compararVersiones, espaciado } from '@woodtools/compartido'
 import { useQuery } from '@tanstack/react-query'
 import { Text, View } from 'react-native'
 
-import { BotonMenu } from '../componentes/Botones'
+import { CeldaIndice, TarjetaConteo, TarjetaLider } from '../componentes/MenuInicio'
 import { BarraPanel, Pantalla, Panel } from '../componentes/Pantalla'
 import { Encabezado } from '../componentes/Encabezado'
 import { usarSesion, VERSION_APP } from '../nucleo/sesion'
@@ -16,22 +16,32 @@ import type { PropsPantalla } from '../navegacion/tipos'
 import { hojaDeTema } from '../nucleo/tema'
 
 /**
- * Menú principal.
+ * Menú principal: "el parte del día".
  *
- * Decisión de diseño: se sacó el botón "CONTINUAR" del mockup. Con una lista de
- * botones grandes, exigir "elegir y después confirmar" duplica los toques sin
- * aportar nada — y en la calle, con una mano, cada toque cuenta. Cada opción
- * entra directo.
+ * La pantalla contesta una sola pregunta —¿qué hago hoy?—. Arriba va la BANDA
+ * VIVA: VISITAS como líder a ancho completo (el conteo grande en rojo sobre la
+ * regla de acero con el progreso real del recorrido) y, debajo, el par con
+ * conteo (NOTAS y, para quien autoriza, RETIROS). Lo demás baja a un ÍNDICE
+ * plano de dos columnas —sólo el rótulo, sin subtítulos— separado del trabajo de
+ * hoy por el contraste elevado-vs-plano. El rojo es acento sobre las cantidades,
+ * nunca pared (ver marca.ts y los componentes en MenuInicio).
  *
- * Las opciones que todavía no están implementadas se muestran igual, atenuadas
- * y con la leyenda de cuándo se habilitan, para que el vendedor sepa que la app
- * va a crecer y no piense que algo se rompió.
+ * Degradación por permisos: cada opción se esconde si el rol no tiene su
+ * función. Un rol sin VISITAS (pañol, vendedor interno) entra directo al índice.
  */
+interface Opcion {
+  t: string
+  ir: () => void
+}
+
+/** Columnas del índice: un ítem impar al final ocupa el ancho completo. */
+const COLUMNAS = 2
+
 export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
   const estilos = usarEstilos()
   const perfil = usarSesion((s) => s.perfil)
   // Qué opciones ve este rol. La oficina lo configura desde el panel; admin ve
-  // todo. Cada botón de abajo se esconde si el rol no tiene su función.
+  // todo. Cada opción de abajo se esconde si el rol no tiene su función.
   const { puedeVer } = usarPermisos()
 
   const { data: resumen } = useQuery({
@@ -40,25 +50,69 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
     enabled: !!perfil,
     refetchOnWindowFocus: true,
   })
-
-  const pendientes = resumen ? resumen.total_paradas - resumen.visitadas - resumen.no_visitadas : null
+  // `undefined` mientras viaja el dato; `null` = cargado pero sin recorrido.
+  const cargandoResumen = resumen === undefined
+  const totalParadas = resumen?.total_paradas ?? 0
+  const visitadas = resumen?.visitadas ?? 0
+  // "Destinos por visitar": pendientes + en camino (lo que todavía no se
+  // resolvió), igual que el conteo que mostraba el menú anterior.
+  const porVisitar = resumen ? resumen.total_paradas - resumen.visitadas - resumen.no_visitadas : 0
 
   const { data: notas } = useQuery({
     queryKey: ['notas-pendientes'],
     queryFn: listarNotasPendientes,
     enabled: !!perfil,
   })
-  const notasPendientes = notas?.length
 
   // #2: los retiros esperando la firma. Sólo lo consulta quien autoriza (Ariel);
   // para el resto la RPC devuelve [] igual, pero ni se pregunta.
+  const apruebaRetiros = perfil?.aprueba_retiros === true
   const { data: retiros } = useQuery({
     queryKey: ['retiros-para-aprobar'],
     queryFn: retirosParaAprobar,
-    enabled: !!perfil && perfil.aprueba_retiros === true,
+    enabled: !!perfil && apruebaRetiros,
     refetchOnWindowFocus: true,
   })
-  const retirosPendientes = retiros?.length
+
+  // El índice: todo lo que no es el trabajo en vivo de hoy. El orden agrupa por
+  // cercanía a la calle (clientes y mapas antes que herramientas de venta).
+  const indice: Opcion[] = []
+  if (puedeVer('clientes_hoy'))
+    indice.push({ t: 'CLIENTES DE HOY', ir: () => navigation.navigate('ClientesDelDia') })
+  if (puedeVer('mapa_recorrido'))
+    indice.push({ t: 'MAPA DE VISITAS', ir: () => navigation.navigate('Recorrido') })
+  if (puedeVer('proximas_visitas'))
+    indice.push({ t: 'PRÓXIMAS VISITAS', ir: () => navigation.navigate('CalendarioEnvios') })
+  if (puedeVer('calendario'))
+    indice.push({ t: 'CALENDARIO DE VISITAS', ir: () => navigation.navigate('CalendarioVisitas') })
+  if (puedeVer('lista_semanal'))
+    indice.push({ t: 'LISTA SEMANAL', ir: () => navigation.navigate('ListaSemanal') })
+  // "MAPA" sólo en los APK con la clave de Google Maps (nativa, de 1.0.9 en
+  // adelante): sin ella la vista del mapa congela la app, y el OTA no puede
+  // falsear la versión nativa. Ver el historial de este archivo.
+  if (compararVersiones(VERSION_APP, '1.0.9') >= 0 && puedeVer('mapa_clientes'))
+    indice.push({ t: 'MAPA', ir: () => navigation.navigate('MapaClientes') })
+  // Stock y Cotización no se gatean por la matriz todavía (sólo lectura / en
+  // productización): al productizarlos se suma su `puedeVer`, como el resto.
+  indice.push({ t: 'STOCK DISPONIBLE', ir: () => navigation.navigate('StockDisponible') })
+  indice.push({ t: 'COTIZACIÓN', ir: () => navigation.navigate('HistorialCotizaciones') })
+  if (puedeVer('ventas_datos_tecnicos'))
+    indice.push({ t: 'DATOS TÉCNICOS', ir: () => navigation.navigate('CargarDatosTecnicos') })
+  if (puedeVer('ventas_reporte_tecnico'))
+    indice.push({ t: 'REPORTE TÉCNICO', ir: () => navigation.navigate('ReporteTecnicoVentas') })
+  if (puedeVer('cobranzas'))
+    indice.push({ t: 'COBRANZAS', ir: () => navigation.navigate('Cobranzas') })
+
+  // El par callado del pie: la app y el contacto, separados del trabajo por el
+  // único divisor. Es la única agrupación, porque es la única que codifica algo.
+  const abajo: Opcion[] = []
+  if (puedeVer('comunicacion_interna'))
+    abajo.push({ t: 'COMUNICACIÓN', ir: () => navigation.navigate('ComunicacionInterna') })
+  abajo.push({ t: 'CONFIGURACIÓN', ir: () => navigation.navigate('Configuracion') })
+
+  const verVisitas = puedeVer('visitas')
+  const verNotas = puedeVer('notas_pedido')
+  const hayBandaViva = verVisitas || verNotas || apruebaRetiros
 
   return (
     <Pantalla>
@@ -67,180 +121,74 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
       <Panel contentStyle={estilos.contenido}>
         <BarraPanel />
 
-        <Text style={estilos.titulo} accessibilityRole="header">
-          MENÚ
-        </Text>
+        {hayBandaViva ? (
+          <View style={estilos.banda}>
+            {verVisitas ? (
+              <TarjetaLider
+                cargando={cargandoResumen}
+                total={totalParadas}
+                visitadas={visitadas}
+                pendientes={porVisitar}
+                alTocar={() => navigation.navigate('Visitas')}
+              />
+            ) : null}
 
-        {puedeVer('visitas') ? (
-          <BotonMenu
-            titulo="VISITAS"
-            subtitulo={
-              pendientes === null
-                ? undefined
-                : pendientes > 0
-                  ? `${pendientes} destino${pendientes === 1 ? '' : 's'} pendiente${pendientes === 1 ? '' : 's'} hoy`
-                  : 'Sin destinos pendientes hoy'
-            }
-            alTocar={() => navigation.navigate('Visitas')}
-          />
+            {verNotas || apruebaRetiros ? (
+              <View style={estilos.par}>
+                {verNotas ? (
+                  <TarjetaConteo
+                    titulo="NOTAS DE PEDIDO"
+                    cargando={notas === undefined}
+                    cantidad={notas?.length ?? 0}
+                    unidad="por enviar"
+                    vacio="Todo enviado"
+                    alTocar={() => navigation.navigate('NotasPedido')}
+                  />
+                ) : null}
+                {apruebaRetiros ? (
+                  <TarjetaConteo
+                    titulo="RETIROS PARA AUTORIZAR"
+                    cargando={retiros === undefined}
+                    cantidad={retiros?.length ?? 0}
+                    unidad="esperan tu firma"
+                    vacio="Nada para autorizar"
+                    tono="ambar"
+                    alTocar={() => navigation.navigate('RetirosParaAprobar')}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+          </View>
         ) : null}
 
-        {puedeVer('notas_pedido') ? (
-          <BotonMenu
-            titulo="NOTAS DE PEDIDO"
-            subtitulo={
-              notasPendientes === undefined
-                ? undefined
-                : notasPendientes > 0
-                  ? `${notasPendientes} pendiente${notasPendientes === 1 ? '' : 's'}`
-                  : 'Sin notas pendientes'
-            }
-            alTocar={() => navigation.navigate('NotasPedido')}
-          />
-        ) : null}
+        <View style={estilos.grilla}>
+          {indice.map((o, i) => (
+            <CeldaIndice
+              key={o.t}
+              titulo={o.t}
+              ancho={i === indice.length - 1 && indice.length % COLUMNAS === 1 ? 'completa' : 'media'}
+              alTocar={o.ir}
+            />
+          ))}
+        </View>
 
-        {/* #2: sólo para quien autoriza retiros (Ariel). Muestra cuántos esperan
-            la firma. Lo esconde el resto (aprueba_retiros). */}
-        {perfil?.aprueba_retiros ? (
-          <BotonMenu
-            titulo="RETIROS PARA AUTORIZAR"
-            subtitulo={
-              retirosPendientes === undefined
-                ? undefined
-                : retirosPendientes > 0
-                  ? `${retirosPendientes} esperando tu firma`
-                  : 'Nada esperando'
-            }
-            alTocar={() => navigation.navigate('RetirosParaAprobar')}
-          />
-        ) : null}
-
-        {puedeVer('calendario') ? (
-          <BotonMenu
-            titulo="CALENDARIO DE VISITAS"
-            subtitulo="La semana entera: a quién ver cada día"
-            alTocar={() => navigation.navigate('CalendarioVisitas')}
-          />
-        ) : null}
-
-        {/* Cuarta opción del menú (pedido). Por ahora sin gatear por la matriz de
-            permisos: la pantalla es de sólo lectura (stock sin precios). Al
-            productizarla se suma `puedeVer('stock_disponible')` y su fila en
-            `funciones`, como el resto. */}
-        <BotonMenu
-          titulo="STOCK DISPONIBLE"
-          subtitulo="Qué hay en stock, con el semáforo de la venta — sin precios"
-          alTocar={() => navigation.navigate('StockDisponible')}
-        />
-
-        {/* #5: el cotizador. Sin gatear por la matriz de permisos por ahora (como
-            STOCK DISPONIBLE): al productizarlo se suma `puedeVer('cotizacion')`. */}
-        <BotonMenu
-          titulo="COTIZACIÓN"
-          subtitulo="Armar una cotización y mandarla por WhatsApp; su historial"
-          alTocar={() => navigation.navigate('HistorialCotizaciones')}
-        />
-
-        {/* Módulo de Ventas (vendedor interno). Gateado por la matriz de permisos. */}
-        {puedeVer('ventas_datos_tecnicos') ? (
-          <BotonMenu
-            titulo="CARGAR DATOS TÉCNICOS"
-            subtitulo="La ficha técnica de una herramienta a cotizar"
-            alTocar={() => navigation.navigate('CargarDatosTecnicos')}
-          />
-        ) : null}
-        {puedeVer('ventas_reporte_tecnico') ? (
-          <BotonMenu
-            titulo="REPORTE TÉCNICO"
-            subtitulo="Las fichas cargadas y el estado de su cotización"
-            alTocar={() => navigation.navigate('ReporteTecnicoVentas')}
-          />
-        ) : null}
-
-        {puedeVer('lista_semanal') ? (
-          <BotonMenu
-            titulo="LISTA SEMANAL"
-            subtitulo="A quién visitás cada día, fijo"
-            alTocar={() => navigation.navigate('ListaSemanal')}
-          />
-        ) : null}
-
-        {/*
-          El mapa existe desde hace rato: vive adentro de VISITAS → VER
-          RECORRIDO. Este botón, en cambio, llevaba a la pantalla "En
-          preparación", así que el que buscaba el mapa por su nombre concluía
-          que todavía no estaba hecho.
-        */}
-        {puedeVer('mapa_recorrido') ? (
-          <BotonMenu
-            titulo="MAPA DE VISITAS"
-            subtitulo="El recorrido de hoy sobre el mapa"
-            alTocar={() => navigation.navigate('Recorrido')}
-          />
-        ) : null}
-
-        {/*
-          "MAPA" aparece SÓLO en los APK que tienen la clave de Google Maps.
-
-          La pantalla usa react-native-maps (Google Maps). Sin la clave —que va
-          DENTRO del APK, no viaja por aire— la vista nativa del mapa CONGELA la
-          app. Los APK viejos (interno hasta la 1.0.8) salieron sin la clave, así
-          que el botón tiene que quedar oculto ahí, aunque el código llegue por
-          OTA. El amarre no puede ser la clave del manifiesto —el OTA la
-          reescribe con la del `.env` de quien publica— sino la VERSIÓN NATIVA
-          del APK, que el OTA no puede falsear: de la 1.0.9 en adelante todos los
-          APK se compilan con la clave (ver eas.json), así que ésa es la línea.
-        */}
-        {compararVersiones(VERSION_APP, '1.0.9') >= 0 && puedeVer('mapa_clientes') ? (
-          <BotonMenu
-            titulo="MAPA"
-            subtitulo="Todos los clientes ubicados, alrededor tuyo"
-            alTocar={() => navigation.navigate('MapaClientes')}
-          />
-        ) : null}
-
-        {puedeVer('clientes_hoy') ? (
-          <BotonMenu
-            titulo="CLIENTES DE HOY"
-            subtitulo="A quién te toca visitar, para armar el recorrido"
-            alTocar={() => navigation.navigate('ClientesDelDia')}
-          />
-        ) : null}
-
-        {puedeVer('proximas_visitas') ? (
-          <BotonMenu
-            titulo="PRÓXIMAS VISITAS"
-            subtitulo="Lo agendado para los próximos días"
-            alTocar={() => navigation.navigate('CalendarioEnvios')}
-          />
-        ) : null}
-
-        {/* Cobranzas y todo lo demás ya no se gatean a mano acá: lo decide la
-            matriz de permisos del panel (Cobranzas arranca admin-only). La ruta
-            también se gatea, ver Navegacion. */}
-        {puedeVer('cobranzas') ? (
-          <BotonMenu
-            titulo="COBRANZAS"
-            subtitulo="Lo que cobraste; corregí un cobro antes de imprimir"
-            alTocar={() => navigation.navigate('Cobranzas')}
-          />
-        ) : null}
-
-        {puedeVer('comunicacion_interna') ? (
-          <BotonMenu
-            titulo="COMUNICACIÓN INTERNA"
-            subtitulo="Los teléfonos de la oficina, a un toque"
-            alTocar={() => navigation.navigate('ComunicacionInterna')}
-          />
-        ) : null}
-
-        <BotonMenu
-          titulo="CONFIGURACIÓN"
-          alTocar={() => navigation.navigate('Configuracion')}
-        />
+        <View style={estilos.bloqueAbajo}>
+          <View style={estilos.divisor} />
+          <View style={estilos.grilla}>
+            {abajo.map((o, i) => (
+              <CeldaIndice
+                key={o.t}
+                titulo={o.t}
+                ancho={i === abajo.length - 1 && abajo.length % COLUMNAS === 1 ? 'completa' : 'media'}
+                alTocar={o.ir}
+              />
+            ))}
+          </View>
+        </View>
 
         <View style={estilos.pie}>
-          <Text style={estilos.pieTexto}>WoodTools S.R.L. · Uso interno</Text>
+          <Text style={estilos.pieTexto}>WoodTools S.R.L.</Text>
+          <Text style={estilos.pieTexto}>Uso interno</Text>
         </View>
       </Panel>
     </Pantalla>
@@ -249,26 +197,36 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
 
 const usarEstilos = hojaDeTema((t) => ({
   contenido: {
+    gap: espaciado.base,
+  },
+  banda: {
     gap: espaciado.md,
   },
-  titulo: {
-    fontFamily: t.tipografia.familia.titulo,
-    fontSize: t.tipografia.tamano.xl,
-    color: t.colores.tinta,
-    textAlign: 'center',
-    letterSpacing: 1,
-    marginBottom: espaciado.xs,
+  par: {
+    flexDirection: 'row',
+    gap: espaciado.md,
   },
-  futuro: {
-    opacity: 0.62,
+  grilla: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: espaciado.md,
+  },
+  bloqueAbajo: {
+    gap: espaciado.md,
+  },
+  divisor: {
+    height: 1,
+    backgroundColor: t.colores.borde,
   },
   pie: {
     alignItems: 'center',
-    paddingTop: espaciado.base,
+    paddingTop: espaciado.sm,
   },
   pieTexto: {
     fontFamily: t.tipografia.familia.liviana,
     fontSize: t.tipografia.tamano.micro,
     color: t.colores.tintaTenue,
+    textAlign: 'center',
   },
 }))
