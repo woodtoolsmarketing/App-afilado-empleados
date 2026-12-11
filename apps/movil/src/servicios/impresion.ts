@@ -4,7 +4,7 @@ import {
   ESTILOS_NOTA_PEDIDO,
   fechaLocalISO,
   formatearFechaCorta,
-  formatearPesos,
+  formatearMoneda,
   generarDocumentoImpresion,
   notaImprimibleDesdeFila,
   entregasDePedidoPorParada,
@@ -345,16 +345,20 @@ async function rolDeVisitaDeHoy(vendedorId: string): Promise<RolDeVisitaParaImpr
 function armarPlanillaCobros(
   cobros: Cobranza[],
   esPresupuesto: boolean,
+  moneda: 'ARS' | 'USD',
   fecha: string,
   vendedorNumero: string,
 ): PlanillaCobranzasParaImprimir {
+  // Cada planilla es de una sola moneda: los importes salen con su símbolo
+  // ($ o US$) según la moneda de ESTOS cobros, no siempre en pesos.
+  const monto = (x: number) => (x > 0 ? formatearMoneda(x, moneda) : '')
   const renglones: RenglonCobranza[] = cobros.map((c) => ({
     cliente_codigo: c.cliente_codigo ?? '',
     cliente_nombre: c.cliente_nombre,
-    total: formatearPesos(c.total),
-    cheque: c.cheque > 0 ? formatearPesos(c.cheque) : '',
-    efectivo: c.efectivo > 0 ? formatearPesos(c.efectivo) : '',
-    retenciones: c.retenciones > 0 ? formatearPesos(c.retenciones) : '',
+    total: formatearMoneda(c.total, moneda),
+    cheque: monto(c.cheque),
+    efectivo: monto(c.efectivo),
+    retenciones: monto(c.retenciones),
     comentarios: c.comentarios ?? '',
   }))
   // Subtotales por columna para el pie: la suma de cheque, de efectivo y de
@@ -365,19 +369,22 @@ function armarPlanillaCobros(
   return {
     vendedor_numero: vendedorNumero,
     esPresupuesto,
+    moneda,
     fecha: formatearFechaCorta(`${fecha}T12:00:00`),
     cobros: renglones,
-    total_general: formatearPesos(cobros.reduce((suma, c) => suma + c.total, 0)),
-    total_cheque: sumaCheque > 0 ? formatearPesos(sumaCheque) : '',
-    total_efectivo: sumaEfectivo > 0 ? formatearPesos(sumaEfectivo) : '',
-    total_retenciones: sumaRetenciones > 0 ? formatearPesos(sumaRetenciones) : '',
+    total_general: formatearMoneda(cobros.reduce((suma, c) => suma + c.total, 0), moneda),
+    total_cheque: monto(sumaCheque),
+    total_efectivo: monto(sumaEfectivo),
+    total_retenciones: monto(sumaRetenciones),
   }
 }
 
 /**
- * Las planillas de cobranzas de esos días: una por FACTURA y otra por
- * PRESUPUESTO (sólo las que tienen cobros), por cada día y en orden, igual que
- * la oficina las separa en el panel.
+ * Las planillas de cobranzas de esos días: una por (COMPROBANTE, MONEDA) con
+ * cobros —factura y presupuesto separados, y los pesos y los dólares también—,
+ * por cada día y en orden, igual que la oficina las separa en el panel. Pesos y
+ * dólares no se suman: cada uno en su hoja, y la moneda que no se cobró no genera
+ * ninguna.
  *
  * Devuelve [] cuando no hubo cobros en ninguno de esos días: no hay nada que
  * rendir y no se imprime una hoja vacía, igual que el rol cuando no hay recorrido.
@@ -386,19 +393,27 @@ async function planillasDeCobranzasDe(
   dias: string[],
   vendedorNumero: string,
 ): Promise<PlanillaCobranzasParaImprimir[]> {
-  const planillas: PlanillaCobranzasParaImprimir[] = []
-  for (const dia of dias) {
-    const cobros = await cobranzasDelDia(dia)
-    const facturas = cobros.filter((c) => c.tipo_comprobante === 'factura')
-    const presupuestos = cobros.filter((c) => c.tipo_comprobante === 'presupuesto')
-    if (facturas.length > 0) {
-      planillas.push(armarPlanillaCobros(facturas, false, dia, vendedorNumero))
-    }
-    if (presupuestos.length > 0) {
-      planillas.push(armarPlanillaCobros(presupuestos, true, dia, vendedorNumero))
-    }
-  }
-  return planillas
+  // Los comprobantes y las monedas que se rinden, en el orden en que salen las
+  // hojas: factura antes que presupuesto, y pesos antes que dólares.
+  const comprobantes = [
+    { esPresupuesto: false, tipo: 'factura' },
+    { esPresupuesto: true, tipo: 'presupuesto' },
+  ] as const
+  const monedas = ['ARS', 'USD'] as const
+  const porDia = await Promise.all(
+    dias.map(async (dia) => {
+      const cobros = await cobranzasDelDia(dia)
+      return comprobantes.flatMap(({ esPresupuesto, tipo }) =>
+        monedas.flatMap((moneda) => {
+          const grupo = cobros.filter((c) => c.tipo_comprobante === tipo && c.moneda === moneda)
+          return grupo.length > 0
+            ? [armarPlanillaCobros(grupo, esPresupuesto, moneda, dia, vendedorNumero)]
+            : []
+        }),
+      )
+    }),
+  )
+  return porDia.flat()
 }
 
 /** Une partes en castellano: ["a"]→"a"; ["a","b"]→"a y b"; ["a","b","c"]→"a, b y c". */

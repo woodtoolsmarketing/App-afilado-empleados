@@ -20,6 +20,13 @@ export interface Cobranza {
   cliente_codigo: string | null
   cliente_nombre: string
   tipo_comprobante: 'factura' | 'presupuesto'
+  /**
+   * La moneda del cobro. Los cobros en pesos y en dólares se rinden en planillas
+   * separadas —no se suman pesos con dólares—, igual que en el panel. La base trae
+   * la columna por defecto en pesos; `normalizarCobranza` cae a 'ARS' cualquier
+   * valor que no sea 'USD', para que ningún cobro quede fuera de la rendición.
+   */
+  moneda: 'ARS' | 'USD'
   total: number
   cheque: number
   efectivo: number
@@ -124,6 +131,9 @@ export async function registrarCobranza(datos: DatosCobranza): Promise<Cobranza>
 function normalizarCobranza(fila: Record<string, unknown>): Cobranza {
   return {
     ...(fila as unknown as Cobranza),
+    // Cualquier cosa que no sea 'USD' cae a pesos: la base trae la columna por
+    // defecto en pesos y un cobro sin moneda no debe perderse de la rendición.
+    moneda: fila.moneda === 'USD' ? 'USD' : 'ARS',
     total: Number(fila.total) || 0,
     cheque: Number(fila.cheque) || 0,
     efectivo: Number(fila.efectivo) || 0,
