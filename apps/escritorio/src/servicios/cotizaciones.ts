@@ -25,7 +25,12 @@ export interface CotizacionCompleta {
   datos: DatosCotizacion
 }
 
-/** Guarda una cotización recién generada; engancha la ficha si viene. Devuelve el id. */
+/**
+ * Guarda una cotización recién generada; engancha la(s) ficha(s) si vienen.
+ * Una cotización puede cubrir varias herramientas (varias fichas): `ficha_id`
+ * guarda la primera (la principal) y TODAS quedan apuntando a la cotización por
+ * `fichas_tecnicas.cotizacion_id`. Devuelve el id.
+ */
 export async function guardarCotizacion(params: {
   clienteId: string | null
   clienteNombre: string
@@ -33,10 +38,18 @@ export async function guardarCotizacion(params: {
   herramientas: string[]
   total: string | null
   fichaId?: string | null
+  fichaIds?: string[]
 }): Promise<string> {
   const { data: sesion } = await supabase.auth.getSession()
   const vendedorId = sesion.session?.user.id
   if (!vendedorId) throw new Error('Se cortó la sesión. Salí y volvé a entrar.')
+
+  // Todas las fichas de esta cotización (sin repetir, sin vacíos). La primera es
+  // la principal (va en `ficha_id`); el resto se engancha por el lado inverso.
+  const fichaIds = Array.from(
+    new Set([...(params.fichaIds ?? []), ...(params.fichaId ? [params.fichaId] : [])].filter(Boolean)),
+  ) as string[]
+  const principal = fichaIds[0] ?? null
 
   const { data, error } = await supabase
     .from('cotizaciones_clientes')
@@ -47,16 +60,16 @@ export async function guardarCotizacion(params: {
       datos: params.datos,
       herramientas: params.herramientas,
       total: params.total,
-      ficha_id: params.fichaId ?? null,
+      ficha_id: principal,
     })
     .select('id')
     .single()
   if (error) throw error
   const id = (data as { id: string }).id
 
-  // Enganchar la ficha a su cotización (sentido inverso). Best-effort.
-  if (params.fichaId) {
-    await supabase.from('fichas_tecnicas').update({ cotizacion_id: id }).eq('id', params.fichaId)
+  // Enganchar todas las fichas a su cotización (sentido inverso). Best-effort.
+  if (fichaIds.length > 0) {
+    await supabase.from('fichas_tecnicas').update({ cotizacion_id: id }).in('id', fichaIds)
   }
   return id
 }

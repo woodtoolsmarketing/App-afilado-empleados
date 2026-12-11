@@ -36,6 +36,13 @@ export async function listarFichas(
   return (data ?? []) as unknown as FichaConRelaciones[]
 }
 
+/** Una ficha sola (para editarla desde la cotización sin pasar por el reporte). */
+export async function obtenerFicha(id: string): Promise<FichaConRelaciones> {
+  const { data, error } = await supabase.from('fichas_tecnicas').select(SELECT).eq('id', id).single()
+  if (error) throw error
+  return data as unknown as FichaConRelaciones
+}
+
 export async function crearFicha(form: FormularioFicha, vendedorId: string): Promise<FichaTecnica> {
   const payload = payloadFichaDesdeFormulario(form)
   const { data, error } = await supabase

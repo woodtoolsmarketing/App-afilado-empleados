@@ -7,25 +7,32 @@ import { AUTOCOMPLETAR_JS } from '../cotizacion/autocompletar-cotizacion'
 import { HTML_COTIZACION } from '../cotizacion/web-cotizacion-empaquetada'
 import { supabase } from '../nucleo/supabase'
 import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
+import { obtenerFicha, type FichaConRelaciones } from '../servicios/fichasTecnicas'
 import { buscarArticulos, buscarClientes, obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
+import { FichaEnModal, type ItemPrefill } from './fichaCampos'
 
 /**
  * "Cotización" en el panel (módulo de ventas).
  *
  * El MISMO cotizador de la web/PC/app corriendo adentro de un <iframe>, con el
  * puente web (puente-cotizacion-web.js, embebido por el empaquetador). El panel
- * le habla por postMessage: precarga el cliente y la herramienta de la ficha,
- * y al generar el PDF recibe el snapshot (se guarda en el historial) + el PDF
- * (se descarga / se manda).
+ * le habla por postMessage: precarga el cliente y la(s) herramienta(s) de la
+ * ficha (con el precio de la cotización anterior si lo hay), y al generar el PDF
+ * recibe el snapshot (se guarda en el historial) + el PDF.
+ *
+ * Desde acá, sin salir del cotizador, se puede:
+ *   · Editar la ficha de esta cotización (✏️), o
+ *   · Registrar otra herramienta (➕) que se agrega como un ítem más.
  *
  * Tres modos, por el estado de la navegación (location.state):
- *   · nueva   → formulario en blanco (o precargado con la ficha).
+ *   · nueva   → formulario en blanco (o precargado con la/s ficha/s).
  *   · rehacer → reabre una guardada, editable, con la fecha de hoy (guarda nueva).
  *   · ver     → reabre una tal cual y re-genera el mismo PDF para bajarlo.
  */
 
 interface EstadoNavegacion {
   fichaId?: string
+  fichaIds?: string[]
   rehacerId?: string
   verId?: string
   clientePrefill?: {
@@ -37,6 +44,7 @@ interface EstadoNavegacion {
     atsr?: string
   }
   herramientaPrefill?: string
+  herramientasPrefill?: ItemPrefill[]
 }
 
 interface MensajePdf {
@@ -49,11 +57,12 @@ interface MensajePdf {
   total: string
 }
 
-export function PaginaCotizacionVentas() {
+export function PaginaCotizacionVentas({ vendedorId }: { vendedorId: string }) {
   const navegar = useNavigate()
   const qc = useQueryClient()
   const { state } = useLocation() as { state: EstadoNavegacion | null }
-  const { fichaId, rehacerId, verId, clientePrefill, herramientaPrefill } = state ?? {}
+  const { fichaId, fichaIds: fichaIdsNav, rehacerId, verId, clientePrefill, herramientaPrefill, herramientasPrefill } =
+    state ?? {}
   const modo: 'nueva' | 'rehacer' | 'ver' = verId ? 'ver' : rehacerId ? 'rehacer' : 'nueva'
   const cotizacionId = verId ?? rehacerId
 
@@ -65,6 +74,23 @@ export function PaginaCotizacionVentas() {
   const procesandoPdf = useRef(false)
   const cambioEnviado = useRef(false)
   const autocompletarInyectado = useRef(false)
+
+  // Todas las fichas de esta cotización. Arranca con la/s que vino/vinieron por
+  // navegación y crece cuando se agrega otra herramienta desde acá. Un ref para
+  // que el handler del PDF siempre vea la lista al día sin re-suscribirse.
+  const [fichaIds, setFichaIds] = useState<string[]>(
+    fichaIdsNav && fichaIdsNav.length > 0 ? fichaIdsNav : fichaId ? [fichaId] : [],
+  )
+  const fichaIdsRef = useRef(fichaIds)
+  useEffect(() => {
+    fichaIdsRef.current = fichaIds
+  }, [fichaIds])
+
+  // El panel superpuesto de la ficha (editar la de esta cotización / agregar otra).
+  const [overlay, setOverlay] = useState<
+    null | { modo: 'nueva' } | { modo: 'editar'; ficha: FichaConRelaciones }
+  >(null)
+  const [abriendoFicha, setAbriendoFicha] = useState(false)
 
   const { data: previa } = useQuery({
     queryKey: ['cotizacion-panel', cotizacionId],
@@ -93,24 +119,51 @@ export function PaginaCotizacionVentas() {
   })
   const clienteNombre = clientePrefill?.senores ?? previa?.cliente_nombre ?? ''
 
+  // El cliente ya fijado, para sembrar la ficha del panel superpuesto.
+  const clienteSeed = {
+    clienteId: clientePrefill?.clienteId ?? previa?.cliente_id ?? null,
+    nombre: clientePrefill?.senores ?? previa?.cliente_nombre ?? '',
+    cuit: clientePrefill?.cuit,
+    domicilio: clientePrefill?.domicilio,
+    localidad: clientePrefill?.localidad,
+  }
+
   function aIframe(obj: unknown) {
     iframeRef.current?.contentWindow?.postMessage(obj, '*')
   }
 
+  async function abrirEditarFicha() {
+    const id = fichaIds[0]
+    if (!id) return
+    setAbriendoFicha(true)
+    try {
+      const f = await obtenerFicha(id)
+      setOverlay({ modo: 'editar', ficha: f })
+    } catch (e) {
+      setMensaje('No se pudo abrir la ficha: ' + (e as Error).message)
+    } finally {
+      setAbriendoFicha(false)
+    }
+  }
+
   // Cuando el puente avisó 'listo' (y, si hace falta, llegó la cotización previa),
-  // se precarga: cliente + herramienta (nueva) o los datos guardados (ver/rehacer).
+  // se precarga: cliente + herramienta/s (nueva) o los datos guardados (ver/rehacer).
   useEffect(() => {
     if (!puenteListo || inyectado.current) return
     if (cotizacionId && !previa) return
     inyectado.current = true
 
     if (clientePrefill) aIframe({ tipo: 'prefillCliente', cliente: clientePrefill })
-    if (herramientaPrefill) aIframe({ tipo: 'prefillHerramienta', texto: herramientaPrefill })
+    if (herramientasPrefill && herramientasPrefill.length > 0) {
+      aIframe({ tipo: 'prefillHerramientas', items: herramientasPrefill })
+    } else if (herramientaPrefill) {
+      aIframe({ tipo: 'prefillHerramienta', texto: herramientaPrefill })
+    }
     if (previa) {
       aIframe({ tipo: 'cargarCotizacion', datos: previa.datos, opciones: { fechaHoy: modo === 'rehacer' } })
       if (modo === 'ver') setTimeout(() => aIframe({ tipo: 'terminar' }), 250)
     }
-  }, [puenteListo, previa, cotizacionId, clientePrefill, herramientaPrefill, modo])
+  }, [puenteListo, previa, cotizacionId, clientePrefill, herramientaPrefill, herramientasPrefill, modo])
 
   // El tipo de cambio del dólar de hoy, al cotizador. El puente sólo lo pone si el
   // campo está vacío (cotización nueva); no pisa el de una guardada.
@@ -205,7 +258,7 @@ export function PaginaCotizacionVentas() {
             datos: msg.datos as never,
             herramientas: msg.herramientas ?? [],
             total: msg.total || null,
-            fichaId: fichaId ?? null,
+            fichaIds: fichaIdsRef.current,
           })
           void qc.invalidateQueries({ queryKey: ['fichas-todas'] })
           void qc.invalidateQueries({ queryKey: ['fichas-mias'] })
@@ -221,7 +274,7 @@ export function PaginaCotizacionVentas() {
     }
     window.addEventListener('message', alMensaje)
     return () => window.removeEventListener('message', alMensaje)
-  }, [modo, clientePrefill, previa, fichaId, qc])
+  }, [modo, clientePrefill, previa, qc])
 
   return (
     <>
@@ -230,9 +283,14 @@ export function PaginaCotizacionVentas() {
           <h1>{modo === 'rehacer' ? 'Rehacer cotización' : modo === 'ver' ? 'Cotización' : 'Nueva cotización'}</h1>
           <p>El cotizador, con el formato de siempre. El PDF se guarda en el historial al terminar.</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="chico" onClick={() => navegar('/ventas/datos-tecnicos')}>
-            <Icono nombre="datos-tecnicos" tamano={16} /> Ficha técnica
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {fichaIds[0] ? (
+            <button className="chico" onClick={abrirEditarFicha} disabled={abriendoFicha}>
+              <Icono nombre="datos-tecnicos" tamano={16} /> Editar ficha
+            </button>
+          ) : null}
+          <button className="chico" onClick={() => setOverlay({ modo: 'nueva' })}>
+            ➕ Agregar herramienta
           </button>
           <button className="chico" onClick={() => navegar(-1)}>
             Volver
@@ -268,6 +326,28 @@ export function PaginaCotizacionVentas() {
           style={{ width: '100%', height: 'calc(100vh - 170px)', minHeight: 480, border: 0, display: 'block' }}
         />
       </section>
+
+      {overlay ? (
+        <FichaEnModal
+          vendedorId={vendedorId}
+          modo={overlay.modo}
+          fichaInicial={overlay.modo === 'editar' ? overlay.ficha : null}
+          clienteSeed={clienteSeed}
+          onCerrar={() => setOverlay(null)}
+          onGuardada={(id, item, modoGuardado) => {
+            if (modoGuardado === 'nueva') {
+              setFichaIds((ids) => (ids.includes(id) ? ids : [...ids, id]))
+              aIframe({ tipo: 'agregarHerramienta', item })
+              setMensaje('Herramienta agregada a la cotización.')
+            } else {
+              void qc.invalidateQueries({ queryKey: ['fichas-todas'] })
+              void qc.invalidateQueries({ queryKey: ['fichas-mias'] })
+              setMensaje('Ficha actualizada.')
+            }
+            setOverlay(null)
+          }}
+        />
+      ) : null}
     </>
   )
 }

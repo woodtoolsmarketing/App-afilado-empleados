@@ -15,6 +15,13 @@ import {
   type FichaConRelaciones,
 } from '../servicios/fichasTecnicas'
 import { eliminarCotizacion, listarCotizacionesSueltas, type CotizacionSuelta } from '../servicios/cotizaciones'
+import {
+  antecedentesDeCliente,
+  clientesConAntecedentes,
+  type Antecedente,
+  type ClienteAntecedentes,
+} from '../servicios/antecedentes'
+import { itemDesdeAntecedente } from './fichaCampos'
 import { Icono } from '../componentes/Iconos'
 
 type Filtro = 'todas' | 'mias'
@@ -277,6 +284,8 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
           </div>
         </section>
       ) : null}
+
+      <HistorialAntecedentes />
     </>
   )
 
@@ -480,5 +489,138 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string | null | un
       <div className="etiqueta">{etiqueta}</div>
       <div style={{ fontWeight: 600 }}>{valor || '—'}</div>
     </div>
+  )
+}
+
+/**
+ * Historial de años anteriores (antecedentes importados de los Excel), por
+ * cliente y para verlo por su cuenta —no sólo al armar una ficha—. Buscá un
+ * cliente → ves sus cotizaciones y datos técnicos de antes; cualquiera se puede
+ * cotizar (precarga el cotizador con la descripción y el precio de entonces).
+ */
+function HistorialAntecedentes() {
+  const navegar = useNavigate()
+  const [texto, setTexto] = useState('')
+  const [sel, setSel] = useState<ClienteAntecedentes | null>(null)
+
+  const { data: clientes } = useQuery({
+    queryKey: ['clientes-antecedentes', texto],
+    queryFn: () => clientesConAntecedentes(texto),
+    enabled: !sel,
+    staleTime: 60_000,
+  })
+  const { data: antecedentes, isLoading } = useQuery({
+    queryKey: ['historial-antecedentes', sel?.cliente_id ?? sel?.razon_social ?? ''],
+    queryFn: () =>
+      antecedentesDeCliente({
+        clienteId: sel?.cliente_id ?? null,
+        clienteNombre: sel?.cliente_id ? null : sel?.razon_social ?? null,
+        texto: '',
+      }),
+    enabled: !!sel,
+    staleTime: 60_000,
+  })
+
+  function cotizar(a: Antecedente) {
+    navegar('/ventas/cotizacion', {
+      state: {
+        clientePrefill: {
+          clienteId: sel?.cliente_id ?? a.cliente_id ?? null,
+          senores: sel?.razon_social ?? a.cliente_nombre,
+          cuit: sel?.cuit ?? undefined,
+        },
+        herramientasPrefill: [itemDesdeAntecedente(a)],
+      },
+    })
+  }
+
+  return (
+    <section className="tarjeta" style={{ marginTop: 16 }}>
+      <h2>Historial de años anteriores</h2>
+      <p className="vacio" style={{ marginTop: 0 }}>
+        Cotizaciones y datos técnicos importados de los Excel. Buscá un cliente para ver todo lo suyo.
+      </p>
+
+      {sel ? (
+        <>
+          <div
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}
+          >
+            <strong>
+              {sel.razon_social}
+              {sel.codigo ? ` · #${sel.codigo}` : ''}
+            </strong>
+            <button className="chico" onClick={() => setSel(null)}>
+              Cambiar cliente
+            </button>
+          </div>
+          {isLoading ? (
+            <p className="vacio">Cargando…</p>
+          ) : !antecedentes || antecedentes.length === 0 ? (
+            <p className="vacio">Este cliente no tiene historial cargado.</p>
+          ) : (
+            <div className="tabla-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Descripción</th>
+                    <th>Precio</th>
+                    <th>Fecha</th>
+                    <th>¿Vendido?</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {antecedentes.map((a) => (
+                    <tr key={a.id}>
+                      <td>{(a.descripcion || '—').replace(/\s+/g, ' ').trim()}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{a.precio_texto || '—'}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{a.fecha || a.fecha_texto || '—'}</td>
+                      <td>{a.vendido_norm === true ? 'Sí' : a.vendido_norm === false ? 'No' : '—'}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <button className="chico" onClick={() => cotizar(a)}>
+                          Cotizar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="campo">
+            <label htmlFor="buscar-hist">Buscar cliente</label>
+            <input
+              id="buscar-hist"
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              placeholder="Código, razón social o CUIT"
+              autoComplete="off"
+            />
+          </div>
+          {!clientes || clientes.length === 0 ? (
+            <p className="vacio">No hay clientes con historial para esa búsqueda.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {clientes.slice(0, 15).map((c) => (
+                <button
+                  key={(c.cliente_id ?? c.razon_social) + (c.codigo ?? '')}
+                  className="chico"
+                  style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+                  onClick={() => setSel(c)}
+                >
+                  <strong>{c.razon_social}</strong>
+                  {c.codigo ? ` · #${c.codigo}` : ''} · {c.n_antecedentes} cotización(es)
+                  {c.n_fichas ? ` · ${c.n_fichas} ficha(s)` : ''}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
   )
 }

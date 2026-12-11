@@ -144,17 +144,84 @@
     } catch (e) { /* precargar es una comodidad */ }
   }
 
-  // Dejar la herramienta escrita en el primer ítem (el vendedor le pone precio).
-  // No marca ivaAplicado: el 21% se calcula normal sobre el precio que cargue.
-  function prefillHerramienta(texto) {
+  // Normaliza el argumento de herramienta: un string (sólo descripción) o un
+  // objeto { texto, unit, moneda } (descripción + precio al que se cotizó antes).
+  function itemDe(arg) {
+    if (typeof arg === 'string') return { texto: arg }
+    return arg || {}
+  }
+
+  function recalc() {
+    try { if (typeof actualizarTotal === 'function') actualizarTotal() } catch (e) { /* no global */ }
+  }
+
+  // Pone la descripción y, si viene, el precio unitario + moneda en una fila.
+  // El precio se carga como PRE-IVA (sin ivaAplicado): el cotizador le suma el
+  // 21% igual que a un precio tipeado a mano. En Consumidor final / Exento se
+  // pliega el 21% en el unitario (aplicarIvaEnUnitario); en Responsable inscripto
+  // el 21% va en el total. El vendedor igual revisa el precio.
+  function ponerEnFila(fila, it) {
+    if (!fila) return
+    var d = fila.querySelector('.inp-desc')
+    if (d) {
+      d.value = it.texto || ''
+      d.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    var tienePrecio = it.unit != null && String(it.unit) !== ''
+    if (tienePrecio) {
+      var u = fila.querySelector('.inp-unit')
+      if (u) {
+        delete u.dataset.ivaAplicado
+        var n = Number(it.unit)
+        u.value = typeof numeroAInput === 'function' && isFinite(n) ? numeroAInput(n) : String(it.unit)
+        var m = fila.querySelector('.inp-moneda')
+        if (m && it.moneda) m.value = it.moneda
+        try { if (typeof aplicarIvaEnUnitario === 'function') aplicarIvaEnUnitario(u) } catch (e) { /* no global */ }
+      }
+    }
+  }
+
+  // Primera herramienta: en el primer ítem (si está vacío). String u objeto.
+  function prefillHerramienta(arg) {
     try {
+      var it = itemDe(arg)
       var c = document.getElementById('cuerpo-items')
       var r = c && c.rows[0]
       var d = r && r.querySelector('.inp-desc')
-      if (d && !d.value) {
-        d.value = texto || ''
-        d.dispatchEvent(new Event('input', { bubbles: true }))
+      if (r && d && !d.value) {
+        ponerEnFila(r, it)
+        recalc()
       }
+    } catch (e) { /* comodidad */ }
+  }
+
+  // Varias herramientas de una: la primera en el primer ítem, el resto como
+  // filas nuevas (cada una con su precio si lo tiene).
+  function prefillHerramientas(items) {
+    try {
+      ;(items || []).forEach(function (arg, i) {
+        if (i === 0) prefillHerramienta(arg)
+        else agregarHerramienta(arg)
+      })
+    } catch (e) { /* comodidad */ }
+  }
+
+  // Agrega UNA herramienta como fila nueva del cotizador (al registrar otra
+  // herramienta desde la cotización). Si la única fila está vacía, la usa.
+  function agregarHerramienta(arg) {
+    try {
+      var it = itemDe(arg)
+      var c = document.getElementById('cuerpo-items')
+      if (!c || typeof agregarFila !== 'function') return
+      var primera = c.rows[0]
+      var descPrimera = primera && primera.querySelector('.inp-desc')
+      if (c.rows.length === 1 && descPrimera && !descPrimera.value) {
+        ponerEnFila(primera, it)
+      } else {
+        agregarFila()
+        ponerEnFila(c.rows[c.rows.length - 1], it)
+      }
+      recalc()
     } catch (e) { /* comodidad */ }
   }
 
@@ -179,7 +246,9 @@
     if (!m || typeof m !== 'object') return
     switch (m.tipo) {
       case 'prefillCliente': prefillCliente(m.cliente); break
-      case 'prefillHerramienta': prefillHerramienta(m.texto); break
+      case 'prefillHerramienta': prefillHerramienta(m.item != null ? m.item : m.texto); break
+      case 'prefillHerramientas': prefillHerramientas(m.items); break
+      case 'agregarHerramienta': agregarHerramienta(m.item != null ? m.item : m.texto); break
       case 'cargarCotizacion': cargarCotizacion(m.datos, m.opciones); break
       case 'tipoCambio': setTipoCambio(m.valor); break
       case 'terminar': terminar(); break

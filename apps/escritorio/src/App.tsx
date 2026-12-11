@@ -264,7 +264,7 @@ export function App() {
           />
           <Route
             path="/ventas/cotizacion"
-            element={gate('panel_ventas_cotizaciones', <PaginaCotizacionVentas />)}
+            element={gate('panel_ventas_cotizaciones', <PaginaCotizacionVentas vendedorId={sesion.perfil.id} />)}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
