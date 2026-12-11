@@ -44,10 +44,23 @@ export async function guardarCotizacion(params: {
   total: string | null
   /** Módulo de ventas: la ficha técnica de la que salió, para enganchar ambas. */
   fichaId?: string | null
+  /**
+   * Módulo de ventas: VARIAS fichas (cuando la cotización cubre varias
+   * herramientas del mismo cliente). Se enganchan todas a esta cotización; la
+   * primera queda además como la "principal" (`ficha_id`).
+   */
+  fichaIds?: string[]
 }): Promise<string> {
   const { data: sesion } = await supabase.auth.getSession()
   const vendedorId = sesion.session?.user.id
   if (!vendedorId) throw new Error('No hay sesión')
+
+  // Todas las fichas a enganchar, sin repetidos y sin vacíos. La principal es la
+  // primera (compat: si sólo vino `fichaId`, es esa).
+  const fichaIds = Array.from(
+    new Set([...(params.fichaIds ?? []), params.fichaId].filter((x): x is string => !!x)),
+  )
+  const principal = fichaIds[0] ?? null
 
   const { data, error } = await supabase
     .from('cotizaciones_clientes')
@@ -58,17 +71,17 @@ export async function guardarCotizacion(params: {
       datos: params.datos,
       herramientas: params.herramientas,
       total: params.total,
-      ficha_id: params.fichaId ?? null,
+      ficha_id: principal,
     })
     .select('id')
     .single()
   if (error) throw error
   const id = (data as { id: string }).id
 
-  // Enganchar la ficha a su cotización (sentido inverso). Es best-effort: la
-  // cotización ya quedó guardada; si esto falla no se pierde nada.
-  if (params.fichaId) {
-    await supabase.from('fichas_tecnicas').update({ cotizacion_id: id }).eq('id', params.fichaId)
+  // Enganchar TODAS las fichas a su cotización (sentido inverso). Es best-effort:
+  // la cotización ya quedó guardada; si esto falla no se pierde nada.
+  if (fichaIds.length > 0) {
+    await supabase.from('fichas_tecnicas').update({ cotizacion_id: id }).in('id', fichaIds)
   }
   return id
 }

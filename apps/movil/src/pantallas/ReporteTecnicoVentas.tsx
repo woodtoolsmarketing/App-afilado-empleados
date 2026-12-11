@@ -25,6 +25,13 @@ import {
   listarFichas,
   type FichaConRelaciones,
 } from '../servicios/fichasTecnicas'
+import {
+  antecedentesDeCliente,
+  clientesConAntecedentes,
+  type Antecedente,
+  type ClienteAntecedentes,
+} from '../servicios/antecedentes'
+import { itemDesdeAntecedente } from './ventasFichaCampos'
 
 /** La navegación de esta pantalla, para pasársela a las filas. */
 type NavReporte = PropsPantalla<'ReporteTecnicoVentas'>['navigation']
@@ -143,8 +150,114 @@ export function PantallaReporteTecnicoVentas({ navigation }: PropsPantalla<'Repo
             />
           ))
         )}
+
+        <HistorialAntecedentes navigation={navigation} />
       </Panel>
     </Pantalla>
+  )
+}
+
+/**
+ * Historial de años anteriores (antecedentes importados de los Excel), por
+ * cliente y para verlo por su cuenta —no sólo al armar una ficha—. Buscá un
+ * cliente → ves sus cotizaciones de antes; cualquiera se puede cotizar (precarga
+ * el cotizador con la descripción y el precio de entonces). Feature D.
+ */
+function HistorialAntecedentes({ navigation }: { navigation: NavReporte }) {
+  const estilos = usarEstilos()
+  const [abierto, setAbierto] = useState(false)
+  const [texto, setTexto] = useState('')
+  const [sel, setSel] = useState<ClienteAntecedentes | null>(null)
+
+  const { data: clientes } = useQuery({
+    queryKey: ['clientes-antecedentes', texto],
+    queryFn: () => clientesConAntecedentes(texto),
+    enabled: abierto && !sel,
+    staleTime: 60_000,
+  })
+  const { data: antecedentes, isLoading } = useQuery({
+    queryKey: ['historial-antecedentes', sel?.cliente_id ?? sel?.razon_social ?? ''],
+    queryFn: () =>
+      antecedentesDeCliente({
+        clienteId: sel?.cliente_id ?? null,
+        clienteNombre: sel?.cliente_id ? null : sel?.razon_social ?? null,
+      }),
+    enabled: !!sel,
+    staleTime: 60_000,
+  })
+
+  function cotizar(a: Antecedente) {
+    navigation.navigate('Cotizacion', {
+      clientePrefill: {
+        clienteId: sel?.cliente_id ?? a.cliente_id ?? null,
+        senores: sel?.razon_social ?? a.cliente_nombre,
+        cuit: sel?.cuit ?? undefined,
+      },
+      herramientasPrefill: [itemDesdeAntecedente(a)],
+    })
+  }
+
+  return (
+    <View style={estilos.histBloque}>
+      <Pressable onPress={() => setAbierto((v) => !v)} style={estilos.histCabecera}>
+        <Text style={estilos.histTitulo}>📜 HISTORIAL DE AÑOS ANTERIORES</Text>
+        <Text style={estilos.histFlecha}>{abierto ? '▲' : '▼'}</Text>
+      </Pressable>
+
+      {abierto ? (
+        sel ? (
+          <View style={{ gap: espaciado.xs }}>
+            <View style={estilos.histSelFila}>
+              <Text style={estilos.histSelNombre} numberOfLines={1}>
+                {sel.razon_social}
+                {sel.codigo ? ` · #${sel.codigo}` : ''}
+              </Text>
+              <BotonSecundario titulo="Cambiar" alTocar={() => setSel(null)} />
+            </View>
+            {isLoading ? (
+              <Cargando texto="Buscando historial…" />
+            ) : !antecedentes || antecedentes.length === 0 ? (
+              <Text style={estilos.histVacio}>Este cliente no tiene historial cargado.</Text>
+            ) : (
+              antecedentes.map((a) => (
+                <View key={a.id} style={estilos.histItem}>
+                  <Text style={estilos.histItemDesc} numberOfLines={2}>
+                    {(a.descripcion || '—').replace(/\s+/g, ' ').trim()}
+                  </Text>
+                  <Text style={estilos.histItemMeta}>
+                    {a.precio_texto || '—'}
+                    {a.fecha || a.fecha_texto ? ` · ${a.fecha || a.fecha_texto}` : ''}
+                    {a.vendido_norm === true ? ' · ✓ vendido' : a.vendido_norm === false ? ' · ✗' : ''}
+                  </Text>
+                  <BotonSecundario titulo="🧮 Cotizar" alTocar={() => cotizar(a)} />
+                </View>
+              ))
+            )}
+          </View>
+        ) : (
+          <View style={{ gap: espaciado.xs }}>
+            <Campo value={texto} onChangeText={setTexto} placeholder="Buscar cliente con historial…" autoCorrect={false} />
+            {!clientes || clientes.length === 0 ? (
+              <Text style={estilos.histVacio}>No hay clientes con historial para esa búsqueda.</Text>
+            ) : (
+              clientes.slice(0, 15).map((c) => (
+                <Pressable
+                  key={(c.cliente_id ?? c.razon_social) + (c.codigo ?? '')}
+                  style={estilos.histCliente}
+                  onPress={() => setSel(c)}
+                >
+                  <Text style={estilos.histClienteNombre}>{c.razon_social}</Text>
+                  <Text style={estilos.histClienteMeta}>
+                    {c.codigo ? `#${c.codigo}` : ''}
+                    {c.n_antecedentes ? `  ·  ${c.n_antecedentes} cotiz.` : ''}
+                  </Text>
+                </Pressable>
+              ))
+            )}
+          </View>
+        )
+      ) : null}
+    </View>
   )
 }
 
@@ -431,4 +544,37 @@ const usarEstilos = hojaDeTema((t) => ({
     backgroundColor: t.colores.panelClaro,
   },
   botonEstadoTexto: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.base, color: t.colores.tinta },
+  histBloque: {
+    borderWidth: 1,
+    borderColor: t.colores.borde,
+    borderRadius: radios.sm,
+    padding: espaciado.sm,
+    gap: espaciado.xs,
+    backgroundColor: t.colores.panelClaro,
+    marginTop: espaciado.sm,
+  },
+  histCabecera: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  histTitulo: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.xs, color: t.colores.tinta },
+  histFlecha: { fontFamily: t.tipografia.familia.cuerpo, fontSize: t.tipografia.tamano.xs, color: t.colores.tintaSuave },
+  histSelFila: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: espaciado.xs },
+  histSelNombre: { flex: 1, fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.sm, color: t.colores.tinta },
+  histVacio: { fontFamily: t.tipografia.familia.liviana, fontSize: t.tipografia.tamano.xs, color: t.colores.tintaTenue },
+  histItem: {
+    borderTopWidth: 1,
+    borderTopColor: t.colores.borde,
+    paddingTop: espaciado.xs,
+    gap: 2,
+  },
+  histItemDesc: { fontFamily: t.tipografia.familia.cuerpo, fontSize: t.tipografia.tamano.sm, color: t.colores.tinta },
+  histItemMeta: { fontFamily: t.tipografia.familia.liviana, fontSize: t.tipografia.tamano.micro, color: t.colores.tintaTenue },
+  histCliente: {
+    borderWidth: 1,
+    borderColor: t.colores.borde,
+    borderRadius: radios.sm,
+    paddingVertical: espaciado.xs,
+    paddingHorizontal: espaciado.sm,
+    backgroundColor: t.colores.campo,
+  },
+  histClienteNombre: { fontFamily: t.tipografia.familia.fuerte, fontSize: t.tipografia.tamano.sm, color: t.colores.tinta },
+  histClienteMeta: { fontFamily: t.tipografia.familia.liviana, fontSize: t.tipografia.tamano.micro, color: t.colores.tintaTenue },
 }))

@@ -19,6 +19,8 @@ import { guardarCotizacion, obtenerCotizacion } from '../servicios/cotizaciones'
 import { buscarArticulos, obtenerCotizacion as obtenerDolarHoy } from '../servicios/notasPedido'
 import type { PropsPantalla } from '../navegacion/tipos'
 import { usarTema } from '../nucleo/tema'
+import { usarSesion } from '../nucleo/sesion'
+import { FichaEnModal, type ItemPrefill } from './ventasFichaCampos'
 
 /**
  * "COTIZACIÓN" (#5)
@@ -74,9 +76,30 @@ const INYECTAR_MOVIL =
 export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizacion'>) {
   const { colores } = usarTema()
   const cliente = useQueryClient()
-  const { rehacerId, verId, clientePrefill, accion, herramientaPrefill, fichaId } = route.params ?? {}
+  const vendedorId = usarSesion((s) => s.perfil?.id)
+  const {
+    rehacerId,
+    verId,
+    clientePrefill,
+    accion,
+    herramientaPrefill,
+    herramientasPrefill,
+    fichaId,
+    fichaIds: fichaIdsParam,
+  } = route.params ?? {}
   const modo: 'nueva' | 'rehacer' | 'ver' = verId ? 'ver' : rehacerId ? 'rehacer' : 'nueva'
   const cotizacionId = verId ?? rehacerId
+
+  // Módulo de Ventas: las fichas enganchadas a esta cotización. Puede crecer si
+  // se agregan herramientas desde acá; el ref evita el cierre viejo al guardar.
+  const [fichaIds, setFichaIds] = useState<string[]>(() => fichaIdsParam ?? (fichaId ? [fichaId] : []))
+  const fichaIdsRef = useRef(fichaIds)
+  useEffect(() => {
+    fichaIdsRef.current = fichaIds
+  }, [fichaIds])
+  // El panel superpuesto para agregar/editar una ficha sin salir del cotizador.
+  const [overlay, setOverlay] = useState<{ modo: 'nueva' } | { modo: 'editar'; fichaId: string } | null>(null)
+  const esVentas = fichaIds.length > 0 || !!herramientaPrefill || (herramientasPrefill?.length ?? 0) > 0
 
   const webRef = useRef<WebView>(null)
   const [cargando, setCargando] = useState(true)
@@ -127,17 +150,14 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
         `window.prefillCliente(${JSON.stringify(clientePrefill)}); true;`,
       )
     }
-    // Módulo de ventas: dejar escrita la herramienta de la ficha en el primer
-    // ítem (sin tocar el puente empaquetado). El vendedor le pone el precio; por
-    // eso NO se marca ivaAplicado, así el 21% se calcula normal sobre su precio.
-    if (herramientaPrefill) {
-      webRef.current?.injectJavaScript(
-        "(function(){try{var c=document.getElementById('cuerpo-items');var r=c&&c.rows[0];" +
-          "var d=r&&r.querySelector('.inp-desc');" +
-          'if(d&&!d.value){d.value=' +
-          JSON.stringify(herramientaPrefill) +
-          ";d.dispatchEvent(new Event('input',{bubbles:true}));}}catch(e){}})(); true;",
-      )
+    // Módulo de Ventas: dejar escrita/s la/s herramienta/s de la/s ficha/s como
+    // ítems del cotizador, vía el puente (que además pone el precio si viene de
+    // un antecedente). NO se marca ivaAplicado: el 21% se calcula sobre el
+    // precio como si se tipeara. El vendedor igual lo revisa.
+    if (herramientasPrefill && herramientasPrefill.length > 0) {
+      webRef.current?.injectJavaScript(`window.prefillHerramientas(${JSON.stringify(herramientasPrefill)}); true;`)
+    } else if (herramientaPrefill) {
+      webRef.current?.injectJavaScript(`window.prefillHerramienta(${JSON.stringify(herramientaPrefill)}); true;`)
     }
     if (previa) {
       webRef.current?.injectJavaScript(
@@ -150,7 +170,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
         )
       }
     }
-  }, [puenteListo, previa, cotizacionId, clientePrefill, herramientaPrefill, modo])
+  }, [puenteListo, previa, cotizacionId, clientePrefill, herramientaPrefill, herramientasPrefill, modo])
 
   // #4: precargar el tipo de cambio con el dólar oficial de hoy (sólo "nueva").
   // No pisa si el vendedor ya escribió algo; dispara 'input' para que recalcule
@@ -268,6 +288,19 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
     )
   }
 
+  // Módulo de Ventas: al guardar en el panel superpuesto. "Nueva" suma la ficha
+  // y la deja escrita como ítem del cotizador; "editar" sólo refresca la lista.
+  function alGuardarFicha(id: string, item: ItemPrefill, modoFicha: 'nueva' | 'editar') {
+    setOverlay(null)
+    if (modoFicha === 'nueva') {
+      setFichaIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+      webRef.current?.injectJavaScript(`window.agregarHerramienta(${JSON.stringify(item)}); true;`)
+    } else {
+      void cliente.invalidateQueries({ queryKey: ['fichas'] })
+      Alert.alert('Ficha actualizada', 'Los datos técnicos se guardaron.')
+    }
+  }
+
   async function alMensaje(evento: WebViewMessageEvent) {
     let msg: Record<string, unknown>
     try {
@@ -345,7 +378,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
           datos: msg.datos as never,
           herramientas: (msg.herramientas as string[]) ?? [],
           total: (msg.total as string) || null,
-          fichaId: fichaId ?? null,
+          fichaIds: fichaIdsRef.current,
         })
         void cliente.invalidateQueries({ queryKey: ['cotizaciones'] })
         setOcupado(false) // la elección maneja su propio spinner
@@ -373,6 +406,21 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
           alVolver={() => navigation.goBack()}
           titulo={modo === 'rehacer' ? 'REHACER COTIZACIÓN' : modo === 'ver' ? 'COTIZACIÓN' : 'NUEVA COTIZACIÓN'}
         />
+        {esVentas && modo !== 'ver' ? (
+          <View style={estilos.accionesFicha}>
+            {fichaIds[0] ? (
+              <View style={{ flex: 1 }}>
+                <BotonSecundario
+                  titulo="✏️ Editar ficha"
+                  alTocar={() => setOverlay({ modo: 'editar', fichaId: fichaIds[0] })}
+                />
+              </View>
+            ) : null}
+            <View style={{ flex: 1 }}>
+              <BotonSecundario titulo="➕ Agregar herramienta" alTocar={() => setOverlay({ modo: 'nueva' })} />
+            </View>
+          </View>
+        ) : null}
         <View style={estilos.cuerpo}>
           {cotizacionId && errorPrevia ? (
             // Una cotización que se quería ver/rehacer y no se pudo traer: sin
@@ -414,6 +462,21 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
             </>
           )}
         </View>
+        {overlay ? (
+          <FichaEnModal
+            vendedorId={vendedorId}
+            modo={overlay.modo}
+            fichaId={overlay.modo === 'editar' ? overlay.fichaId : null}
+            clienteSeed={
+              overlay.modo === 'nueva'
+                ? clientePrefill ??
+                  (previa ? { clienteId: previa.cliente_id, senores: previa.cliente_nombre } : null)
+                : null
+            }
+            onGuardada={alGuardarFicha}
+            onCerrar={() => setOverlay(null)}
+          />
+        ) : null}
       </Panel>
     </Pantalla>
   )
@@ -422,6 +485,7 @@ export function PantallaCotizacion({ navigation, route }: PropsPantalla<'Cotizac
 const estilos = StyleSheet.create({
   panel: { padding: 0 },
   cuerpo: { flex: 1, overflow: 'hidden' },
+  accionesFicha: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
   error: { flex: 1, padding: 16, gap: 12, justifyContent: 'center' },
   web: { flex: 1, backgroundColor: '#ffffff' },
   tapa: {

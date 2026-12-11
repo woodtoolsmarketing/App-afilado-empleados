@@ -293,10 +293,22 @@ export type ParametrosApp = {
          */
         herramientaPrefill?: string
         /**
+         * Módulo de Ventas: VARIAS herramientas de una, para dejarlas escritas
+         * como ítems del cotizador (cada una con su precio si viene de un
+         * antecedente). Es lo que manda "Guardar y cotizar" cuando se cargaron
+         * varias fichas del mismo cliente, y el historial de años anteriores.
+         */
+        herramientasPrefill?: { texto: string; unit?: string; moneda?: string }[]
+        /**
          * Módulo de Ventas: la ficha técnica de la que sale esta cotización. Al
          * guardar, la cotización queda enganchada a la ficha (y la ficha a ella).
          */
         fichaId?: string
+        /**
+         * Módulo de Ventas: VARIAS fichas (cuando la cotización cubre varias
+         * herramientas). Se enganchan todas; la primera es la principal.
+         */
+        fichaIds?: string[]
       }
     | undefined
   /** #5: el historial de cotizaciones, con filtro por cliente y herramienta. */

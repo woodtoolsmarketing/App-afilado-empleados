@@ -30,6 +30,25 @@ export interface Antecedente {
   actualizado_en: string
 }
 
+/** Un cliente con historial, con sus contadores (para el buscador del historial). */
+export interface ClienteAntecedentes {
+  cliente_id: string | null
+  razon_social: string
+  codigo: string | null
+  cuit: string | null
+  n_antecedentes: number
+  n_fichas: number
+}
+
+/** Clientes con antecedentes, ordenados por más reportes técnicos / más historial. */
+export async function clientesConAntecedentes(texto?: string): Promise<ClienteAntecedentes[]> {
+  const { data, error } = await supabase.rpc('clientes_con_antecedentes', {
+    p_texto: texto && texto.trim() !== '' ? texto.trim() : null,
+  })
+  if (error) throw error
+  return (data ?? []) as ClienteAntecedentes[]
+}
+
 /** Los antecedentes de un cliente (por id del padrón, o por nombre si no está enlazado). */
 export async function antecedentesDeCliente(opts: {
   clienteId?: string | null

@@ -41,6 +41,13 @@ export async function actualizarFicha(id: string, form: FormularioFicha): Promis
   if (error) throw error
 }
 
+/** Una ficha por id (para editarla desde la cotización sin pasar por la lista). */
+export async function obtenerFicha(id: string): Promise<FichaConRelaciones> {
+  const { data, error } = await supabase.from('fichas_tecnicas').select(SELECT).eq('id', id).single()
+  if (error) throw error
+  return data as unknown as FichaConRelaciones
+}
+
 export async function eliminarFicha(id: string): Promise<void> {
   const { error } = await supabase.from('fichas_tecnicas').delete().eq('id', id)
   if (error) throw error
