@@ -648,7 +648,19 @@ function arrancarServidorDeInstaladores(): void {
       return
     }
 
-    const ruta = decodeURIComponent((pedido.url ?? '/').split('?')[0])
+    // Una URL con un %-encoding inválido (p.ej. "/apk/%ZZ") haría que
+    // decodeURIComponent lanzara URIError. Este server escucha en 0.0.0.0 y no
+    // hay manejador de uncaughtException, así que esa excepción tiraría abajo
+    // TODO el proceso principal de Electron (el panel entero) por un pedido
+    // malformado de cualquiera en la red. Se responde 400 y se sigue.
+    let ruta: string
+    try {
+      ruta = decodeURIComponent((pedido.url ?? '/').split('?')[0])
+    } catch {
+      respuesta.writeHead(400)
+      respuesta.end('URL inválida')
+      return
+    }
 
     if (ruta === '/' || ruta === '/index.html') {
       const cuerpo = paginaDeDescarga(instaladoresGuardados())
@@ -670,17 +682,37 @@ function arrancarServidorDeInstaladores(): void {
         return
       }
       const completa = path.join(carpetaDeInstaladores(), pedido_)
-      const datos = fs.statSync(completa)
+      // statSync tira si el archivo desapareció entre el chequeo de la lista y
+      // esta línea (se borró, se desmontó la carpeta). Sin try/catch, esa
+      // excepción —otra vez, sin manejador de uncaughtException— mataría el
+      // proceso principal entero. Se responde 404.
+      let tamano: number
+      try {
+        tamano = fs.statSync(completa).size
+      } catch {
+        respuesta.writeHead(404)
+        respuesta.end('No está')
+        return
+      }
       respuesta.writeHead(200, {
         'Content-Type': 'application/vnd.android.package-archive',
-        'Content-Length': String(datos.size),
+        'Content-Length': String(tamano),
         'Content-Disposition': `attachment; filename="${pedido_}"`,
       })
       if (soloCabeceras) {
         respuesta.end()
         return
       }
-      fs.createReadStream(completa).pipe(respuesta)
+      // Un error de lectura a mitad de la descarga (disco, permisos) sobre un
+      // stream sin manejador 'error' también voltea el proceso. Se registra y se
+      // cierra la respuesta sin arrastrar al resto del panel.
+      const flujo = fs.createReadStream(completa)
+      flujo.on('error', (e) => {
+        console.error('[instaladores] error leyendo el APK', e)
+        if (!respuesta.headersSent) respuesta.writeHead(500)
+        respuesta.end()
+      })
+      flujo.pipe(respuesta)
       return
     }
 

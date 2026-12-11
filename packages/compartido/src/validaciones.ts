@@ -355,7 +355,18 @@ export function formatearDuracion(segundos: number | null | undefined): string {
 
 /** "13/7/2026", como en la esquina de las pantallas. */
 export function formatearFechaCorta(fecha: Date | string): string {
-  const d = typeof fecha === 'string' ? new Date(fecha) : fecha
+  if (typeof fecha !== 'string') {
+    return `${fecha.getDate()}/${fecha.getMonth() + 1}/${fecha.getFullYear()}`
+  }
+  // Detecta si el string trae componente horario: una cifra justo después de la
+  // "T" o de un espacio. Matchea "2026-12-11T12:00:00" y "2026-12-11 15:30";
+  // NO matchea el sólo-fecha "2026-12-11". Probador pre-cargado:
+  // https://regex101.com/?regex=%5BT%20%5D%5Cd&testString=2026-12-11T12%3A00%3A00%0A2026-12-11
+  const tieneHora = /[T ]\d/.test(fecha)
+  // Un string sólo-fecha se parsearía como medianoche UTC y en UTC-3 caería el
+  // día anterior (el cartel "Dólar oficial del …" salía corrido un día). Se ancla
+  // al mediodía local; con hora (timestamptz) se parsea tal cual.
+  const d = new Date(tieneHora ? fecha : `${fecha}T12:00:00`)
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`
 }
 

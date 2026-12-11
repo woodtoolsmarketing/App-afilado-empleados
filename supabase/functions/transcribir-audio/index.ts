@@ -71,12 +71,25 @@ const TIMEOUT_MS = 25_000
 const REINTENTOS = 1
 const TRANSITORIOS = new Set([429, 500, 502, 503, 504])
 
+/** Lo que devuelve Gemini una vez leído el cuerpo entero (bajo el mismo timeout). */
+interface RespuestaGemini {
+  status: number
+  ok: boolean
+  texto: string
+}
+
 /**
  * Pide la transcripción a Gemini con timeout por intento y un reintento ante
- * errores transitorios (503/429/… o corte por timeout). Devuelve la última
- * `Response`, aunque no sea ok, para que el handler la reporte como siempre.
+ * errores transitorios (503/429/… o corte por timeout).
+ *
+ * El cuerpo se lee ENTERO (`r.text()`) todavía adentro del `try`, con el abort
+ * activo: si se leyera afuera —después del `clearTimeout` del `finally`— un
+ * cuerpo que se cuelga a mitad (Gemini manda las cabeceras y después se traba)
+ * no lo cortaría nadie, y los 25 s no acotarían el tiempo real (quedaría colgado
+ * hasta el tope de la plataforma, y el vendedor viendo el spinner). Devuelve el
+ * texto crudo aunque no sea ok, para que el handler lo reporte como siempre.
  */
-async function pedirTranscripcion(clave: string, cuerpo: string): Promise<Response> {
+async function pedirTranscripcion(clave: string, cuerpo: string): Promise<RespuestaGemini> {
   for (let intento = 0; ; intento += 1) {
     const control = new AbortController()
     const corte = setTimeout(() => control.abort(), TIMEOUT_MS)
@@ -92,7 +105,8 @@ async function pedirTranscripcion(clave: string, cuerpo: string): Promise<Respon
         await new Promise((res) => setTimeout(res, 1_000 * (intento + 1)))
         continue
       }
-      return r
+      const texto = await r.text()
+      return { status: r.status, ok: r.ok, texto }
     } catch (e) {
       // Abort por timeout, o error de red: reintentar si quedan intentos.
       if (intento < REINTENTOS) {
@@ -156,7 +170,7 @@ Deno.serve(async (req) => {
       },
     })
 
-    let respuesta: Response
+    let respuesta: RespuestaGemini
     try {
       respuesta = await pedirTranscripcion(clave, cuerpo)
     } catch (e) {
@@ -165,12 +179,19 @@ Deno.serve(async (req) => {
     }
 
     if (!respuesta.ok) {
-      const detalle = await respuesta.text()
-      console.error('[transcribir-audio] Gemini respondió', respuesta.status, detalle)
+      console.error('[transcribir-audio] Gemini respondió', respuesta.status, respuesta.texto)
       throw new RespuestaError('No pudimos transcribir el audio. Escribí la observación a mano.', 502)
     }
 
-    const datos = await respuesta.json()
+    // El cuerpo ya se leyó dentro de pedirTranscripcion, con el timeout armado.
+    // Un 200 con cuerpo no-JSON (raro) se degrada a "no se entendió" (abajo) en vez
+    // de tirar un 500: la transcripción es best-effort y el vendedor puede escribir.
+    let datos: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> } | null = null
+    try {
+      datos = JSON.parse(respuesta.texto)
+    } catch {
+      // cae a crudo vacío → aviso de "no se entendió"
+    }
 
     // generateContent: el texto está en candidates[0].content.parts[].text.
     const crudo: string = (datos?.candidates?.[0]?.content?.parts ?? [])

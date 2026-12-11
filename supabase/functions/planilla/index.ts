@@ -224,8 +224,13 @@ Deno.serve(async (req) => {
         // ficha que el `on conflict (codigo)` del importador no fusiona nunca.
         const codigo = codigoRecibido.replace(/^0+(?=\d)/, '')
 
-        const lat = Number(fila.lat)
-        const lng = Number(fila.lng)
+        // Una celda de coordenada vacía llega como '' y Number('')===0, lo que
+        // haría pasar por "coordenada a mano" (abajo) a una fila con UNA sola
+        // coordenada cargada, guardando la que falta como 0 → pin en el océano,
+        // sin geocodificar la dirección escrita. La celda vacía se trata como NO
+        // provista (NaN) para que esa fila caiga al geocodificado.
+        const lat = fila.lat === '' ? NaN : Number(fila.lat)
+        const lng = fila.lng === '' ? NaN : Number(fila.lng)
         const texto = String(fila.direccion ?? '').trim()
         const localidad = String(fila.localidad ?? '').trim()
         const codigoPostal = String(fila.codigo_postal ?? '').trim()

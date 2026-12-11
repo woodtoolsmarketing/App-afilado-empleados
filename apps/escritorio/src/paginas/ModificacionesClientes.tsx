@@ -45,17 +45,23 @@ export function PaginaModificacionesClientes() {
   const { data: filas, isLoading, error } = useQuery({
     queryKey: ['modificaciones-clientes', desde, hasta],
     queryFn: async () => {
-      // `hasta` es inclusive: se filtra hasta el día siguiente, exclusivo.
-      const siguiente = new Date(`${hasta}T00:00:00`)
-      siguiente.setDate(siguiente.getDate() + 1)
+      // `modificado_en` es timestamptz y la sesión de Postgres está en UTC, así
+      // que hay que filtrar con instantes anclados a la medianoche de Argentina
+      // (-03:00), no con fechas peladas 'YYYY-MM-DD': con cadenas el límite se
+      // corría 3 h (medianoche UTC = 21:00 ART del día anterior) y el informe de
+      // fin de mes atribuía los cambios de 21:00–24:00 al mes vecino. `hasta` es
+      // inclusive: se corta al día siguiente, exclusivo.
+      const inicio = `${desde}T00:00:00-03:00`
+      const finExclusivo = new Date(`${hasta}T00:00:00-03:00`)
+      finExclusivo.setDate(finExclusivo.getDate() + 1)
 
       const { data, error } = await supabase
         .from('clientes_modificaciones')
         .select(
           'id, modificado_en, campo, valor_anterior, valor_nuevo, cliente_codigo, cliente:clientes ( codigo, razon_social ), autor:perfiles ( nombre_completo, codigo_vendedor )',
         )
-        .gte('modificado_en', desde)
-        .lt('modificado_en', comoISO(siguiente))
+        .gte('modificado_en', inicio)
+        .lt('modificado_en', finExclusivo.toISOString())
         .order('modificado_en', { ascending: false })
         .limit(5000)
 

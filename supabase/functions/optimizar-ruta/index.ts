@@ -299,7 +299,15 @@ Deno.serve(async (req) => {
       const indices: number[] = ruta.optimizedIntermediateWaypointIndex ??
         resto.slice(0, -1).map((_, i) => i)
 
-      const intermedios = indices.map((i) => resto[i])
+      // Blindaje: un índice fuera de rango de Google dejaría un `undefined` en
+      // `intermedios` que crashea `adelantarMedias` ANTES del dedup/backfill de
+      // más abajo (el que el comentario dice que maneja "fuera de rango"). Los
+      // intermedios válidos son 0..resto.length-2 (intermediates = resto.slice
+      // (0,-1)); el backfill reincorpora al final lo que el filtro descarte,
+      // porque `resto ⊆ pendientes`.
+      const intermedios = indices
+        .filter((i) => Number.isInteger(i) && i >= 0 && i < resto.length - 1)
+        .map((i) => resto[i])
       let restoOrdenado = [...intermedios, resto.at(-1)!]
 
       // ── 3. Las medias se adelantan al offset configurado ───────────────────
