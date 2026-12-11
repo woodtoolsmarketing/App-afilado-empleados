@@ -107,7 +107,7 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
   // único divisor. Es la única agrupación, porque es la única que codifica algo.
   const abajo: Opcion[] = []
   if (puedeVer('comunicacion_interna'))
-    abajo.push({ t: 'COMUNICACIÓN', ir: () => navigation.navigate('ComunicacionInterna') })
+    abajo.push({ t: 'COMUNICACIÓN INTERNA', ir: () => navigation.navigate('ComunicacionInterna') })
   abajo.push({ t: 'CONFIGURACIÓN', ir: () => navigation.navigate('Configuracion') })
 
   const verVisitas = puedeVer('visitas')
@@ -129,7 +129,7 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
                 total={totalParadas}
                 visitadas={visitadas}
                 pendientes={porVisitar}
-                alTocar={() => navigation.navigate('Visitas')}
+                alTocar={() => navigation.navigate('Recorrido')}
               />
             ) : null}
 
@@ -142,7 +142,12 @@ export function PantallaMenu({ navigation }: PropsPantalla<'Menu'>) {
                     cantidad={notas?.length ?? 0}
                     unidad="por enviar"
                     vacio="Todo enviado"
-                    alTocar={() => navigation.navigate('NotasPedido')}
+                    alTocar={() => {
+                      // Con notas por imprimir, derecho a la lista para imprimirlas;
+                      // sin nada, al menú de notas como estaba.
+                      if ((notas?.length ?? 0) > 0) navigation.navigate('NotasPendientes')
+                      else navigation.navigate('NotasPedido')
+                    }}
                   />
                 ) : null}
                 {apruebaRetiros ? (

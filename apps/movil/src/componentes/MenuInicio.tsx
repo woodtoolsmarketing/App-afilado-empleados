@@ -354,6 +354,10 @@ const usarEstilos = hojaDeTema((t) => ({
     paddingVertical: espaciado.base,
     justifyContent: 'center',
     ...sombras.boton,
+    // En oscuro la sombra no se ve: un contorno la reemplaza para que la tarjeta
+    // líder se siga leyendo como pieza elevada, por encima del índice.
+    borderWidth: t.oscuro ? 1 : 0,
+    borderColor: t.colores.contorno,
   },
   tituloLider: {
     fontFamily: t.tipografia.familia.subtitulo,
@@ -449,6 +453,9 @@ const usarEstilos = hojaDeTema((t) => ({
     paddingVertical: espaciado.md,
     justifyContent: 'space-between',
     ...sombras.boton,
+    // Mismo motivo que el líder: en oscuro el contorno reemplaza a la sombra.
+    borderWidth: t.oscuro ? 1 : 0,
+    borderColor: t.colores.contorno,
   },
   tituloConteo: {
     fontFamily: t.tipografia.familia.subtitulo,
@@ -496,11 +503,15 @@ const usarEstilos = hojaDeTema((t) => ({
   // ── Índice ───────────────────────────────────────────────────────────────
   celda: {
     minHeight: Math.max(72, TOQUE_MINIMO),
-    backgroundColor: t.colores.panelClaro,
+    // En oscuro el relleno sube un escalón (panelOscuro) para que el cuadrado se
+    // despegue del fondo casi negro; en claro queda el panelClaro aprobado.
+    backgroundColor: t.oscuro ? t.colores.panelOscuro : t.colores.panelClaro,
     borderWidth: 1,
     borderColor: t.colores.borde,
     borderRadius: radios.sm,
-    paddingHorizontal: espaciado.base,
+    // Padding lateral chico: le da aire al rótulo para que "CONFIGURACIÓN" y
+    // "COMUNICACIÓN INTERNA" entren sin cortar la última letra en media columna.
+    paddingHorizontal: espaciado.sm,
     paddingVertical: espaciado.md,
     justifyContent: 'center',
   },
@@ -512,9 +523,11 @@ const usarEstilos = hojaDeTema((t) => ({
   },
   rotulo: {
     fontFamily: t.tipografia.familia.fuerte,
-    fontSize: t.tipografia.tamano.sm,
+    // Un escalón menos (xs) y sin tracking: el índice es la capa callada, y así
+    // las palabras largas entran enteras en el ancho de media columna.
+    fontSize: t.tipografia.tamano.xs,
     color: t.colores.tinta,
-    letterSpacing: 0.3,
+    letterSpacing: 0,
   },
 
   esqueleto: {
