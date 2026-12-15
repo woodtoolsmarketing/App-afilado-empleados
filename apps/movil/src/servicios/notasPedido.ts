@@ -1130,7 +1130,10 @@ export interface DatosCorreccionNota extends DatosNuevaNota {
  * una sierra sin fin— eso serían dos notas y esta ya tiene un número asignado.
  * Se avisa y no se guarda nada, que es mejor que guardar la mitad.
  */
-export async function corregirNotaPedido(datos: DatosCorreccionNota): Promise<void> {
+export async function corregirNotaPedido(
+  datos: DatosCorreccionNota,
+  opciones?: { comoAdmin?: boolean },
+): Promise<void> {
   const grupos = agruparParaNotas(datos.items, datos.tipoCambio)
   if (grupos.length === 0) throw new Error('La nota necesita al menos un renglón')
   if (grupos.length > 1) {
@@ -1152,7 +1155,12 @@ export async function corregirNotaPedido(datos: DatosCorreccionNota): Promise<vo
     ...(datos.observacionesDelSistema ?? []),
   ]
 
-  const { error } = await supabase.rpc('actualizar_nota_pedido', {
+  // Como administración (quien autoriza un retiro editando la nota de OTRO
+  // vendedor) va por `modificar_nota_pedido`, DEFINER, que no la frena la RLS de
+  // "sólo mis notas"; el vendedor corrigiendo la suya va por
+  // `actualizar_nota_pedido`, que corre con SUS permisos.
+  const nombreRpc = opciones?.comoAdmin ? 'modificar_nota_pedido' : 'actualizar_nota_pedido'
+  const { error } = await supabase.rpc(nombreRpc, {
     p_nota_id: datos.notaId,
     p_nota: {
       cliente_id: enc.cliente_id,
@@ -1183,6 +1191,19 @@ export async function corregirNotaPedido(datos: DatosCorreccionNota): Promise<vo
   })
 
   if (error) throw error
+}
+
+/**
+ * Edita una nota como ADMINISTRACIÓN (quien autoriza un retiro). Va por
+ * `modificar_nota_pedido` (DEFINER): es la única vía por la que un aprobador
+ * puede tocar la nota de OTRO vendedor —con `actualizar_nota_pedido` la RLS de
+ * "sólo mis notas" la dejaría en cero filas—. No cambia el número ni el estado
+ * de la nota, así que la deja igual de 'esperando' para que el aprobador después
+ * la autorice o la rechace. La entrada está gateada por `aprueba_retiros` (la
+ * pantalla de autorización) y el RPC además exige rol admin.
+ */
+export async function modificarNotaPedido(datos: DatosCorreccionNota): Promise<void> {
+  return corregirNotaPedido(datos, { comoAdmin: true })
 }
 
 /**
@@ -1577,5 +1598,16 @@ export async function rechazarRetiro(retiroId: string, motivo: string): Promise<
   if (error) {
     if (error.code === '42501') throw new Error('No tenés permiso para autorizar retiros.')
     throw error
+  }
+  // Le avisamos al vendedor para que lo pueda corregir sin tener la app abierta.
+  // Es un agregado: si no hay señal o no tiene push, el rechazo ya quedó y lo ve
+  // igual en NOTAS PENDIENTES, así que su error no voltea el rechazo.
+  try {
+    await supabase.functions.invoke('avisar-retiro-rechazado', {
+      body: { retiroId },
+      headers: { Authorization: `Bearer ${await tokenDeSesion()}` },
+    })
+  } catch {
+    /* el aviso es best-effort */
   }
 }

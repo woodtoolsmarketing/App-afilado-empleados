@@ -89,6 +89,7 @@ import { agendarVisita } from '../../servicios/agenda'
 import {
   corregirNotaPedido,
   crearNotaPedido,
+  modificarNotaPedido,
   notaParaCorregir,
   obtenerCotizacion,
   pedirAutorizacionRetiro,
@@ -145,6 +146,10 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
   /** Cuando viene, esta pantalla corrige esa nota en vez de crear una nueva. */
   const notaId = route.params?.notaId ?? null
   const corrigiendo = !!notaId
+  // Quien autoriza un retiro abrió la nota de otro vendedor para corregirla
+  // antes de aprobarla: guarda como administración (modificar_nota_pedido) y, al
+  // terminar, vuelve a la pantalla de autorización en vez de a las pendientes.
+  const modoAutorizacion = !!route.params?.modoAutorizacion
 
   const [paso, setPaso] = useState<1 | 2 | 3>(1)
   const [encabezado, setEncabezado] = useState<FormularioNotaEncabezado>({
@@ -1468,7 +1473,10 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
   const corregir = useMutation({
     mutationFn: async () => {
       exigirCotizacion()
-      return corregirNotaPedido({
+      // Autorizando, guarda como administración (modificar_nota_pedido); el
+      // vendedor corrigiendo la suya, por la corrección propia de siempre.
+      const persistir = modoAutorizacion ? modificarNotaPedido : corregirNotaPedido
+      return persistir({
         ...datosDeLaNota(),
         notaId: notaId!,
         observacionesDelSistema,
@@ -1477,6 +1485,16 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
     onSuccess: async () => {
       guardado.current = true
       await cliente.invalidateQueries()
+      if (modoAutorizacion) {
+        // Quien autoriza vuelve a "RETIROS PARA AUTORIZAR" para ahora sí aprobar
+        // (o rechazar) la nota que acaba de dejar como quería.
+        Alert.alert(
+          'Nota corregida',
+          'Quedó guardada con los cambios. Ahora podés autorizar o rechazar el retiro.',
+          [{ text: 'Volver', onPress: () => navigation.goBack() }],
+        )
+        return
+      }
       Alert.alert(
         'Nota corregida',
         'Queda guardada con los cambios y sigue pendiente de imprimir. El número no cambió.',

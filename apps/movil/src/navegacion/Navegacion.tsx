@@ -191,7 +191,8 @@ export function Navegacion() {
   }, [candado.bloqueado])
 
   /**
-   * #2: tocar el push de "aprobar retiro" abre la pantalla de autorización.
+   * #2: tocar un push de retiro navega solo —"te aprobaron" abre la lista de
+   * autorización; "te rechazaron" lleva al vendedor a sus pendientes—.
    *
    * `useLastNotificationResponse` cubre el arranque en FRÍO (el push que abrió la
    * app) y en CALIENTE (ya estaba abierta). Va acá arriba con el resto de los
@@ -208,12 +209,27 @@ export function Navegacion() {
     const data = respuestaPush.notification.request.content.data as
       | { tipo?: string; retiroId?: string }
       | undefined
-    if (data?.tipo !== 'aprobacion_retiro') return
-    if (estado !== 'habilitado' || !apruebaRetiros) return
+    const tipo = data?.tipo
+    if (tipo !== 'aprobacion_retiro' && tipo !== 'retiro_rechazado') return
+    // Las dos rutas necesitan la cuenta habilitada, el candado abierto, la
+    // ubicación en regla y la pila ya montada (en frío la respuesta llega antes
+    // de que exista: el efecto reintenta cuando esas condiciones se cumplen).
+    if (estado !== 'habilitado') return
     if (candado.bloqueado || bloqueoUbic.estado !== 'ok') return
     if (!navRef.isReady()) return
-    pushAtendido.current = respuestaPush
-    navRef.navigate('RetirosParaAprobar', { retiroId: data.retiroId })
+
+    // "Te aprobaron" es para QUIEN AUTORIZA y abre la lista de retiros (gateada
+    // por `aprueba_retiros`); "te rechazaron" es para el VENDEDOR dueño de la
+    // nota, y lo lleva a sus pendientes —ahí está el motivo y los botones para
+    // corregir, reintentar o eliminar—.
+    if (tipo === 'aprobacion_retiro') {
+      if (!apruebaRetiros) return
+      pushAtendido.current = respuestaPush
+      navRef.navigate('RetirosParaAprobar', { retiroId: data?.retiroId })
+    } else {
+      pushAtendido.current = respuestaPush
+      navRef.navigate('NotasPendientes')
+    }
     // En Android `useLastNotificationResponse` devuelve el push que LANZÓ la app
     // incluso al reabrirla desde el launcher, lo que re-navegaría en cada
     // arranque. Limpiarla —recién DESPUÉS de navegar, para no perder el retiroId

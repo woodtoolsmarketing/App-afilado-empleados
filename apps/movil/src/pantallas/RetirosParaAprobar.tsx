@@ -103,6 +103,9 @@ export function PantallaRetirosParaAprobar({ navigation, route }: PropsPantalla<
                 retiro={r}
                 destacado={r.retiro_id === retiroDestacado}
                 alVerNota={(notaId) => navigation.navigate('DetalleNota', { notaId })}
+                alEditarNota={(notaId) =>
+                  navigation.navigate('GenerarNota', { notaId, modoAutorizacion: true })
+                }
                 alAprobar={() => aprobar.mutate(r.retiro_id)}
                 alRechazar={(motivo) => rechazar.mutate({ retiroId: r.retiro_id, motivo })}
                 aprobando={aprobar.isPending && aprobar.variables === r.retiro_id}
@@ -120,6 +123,7 @@ function TarjetaRetiro({
   retiro,
   destacado,
   alVerNota,
+  alEditarNota,
   alAprobar,
   alRechazar,
   aprobando,
@@ -128,6 +132,7 @@ function TarjetaRetiro({
   retiro: RetiroParaAprobar
   destacado?: boolean
   alVerNota: (notaId: string) => void
+  alEditarNota: (notaId: string) => void
   alAprobar: () => void
   alRechazar: (motivo: string) => void
   aprobando: boolean
@@ -155,16 +160,25 @@ function TarjetaRetiro({
       {/* Cada nota del retiro, para mirarla entera antes de decidir. */}
       <View style={estilos.notas}>
         {retiro.notas.map((n) => (
-          <Pressable
-            key={n.id}
-            onPress={() => alVerNota(n.id)}
-            accessibilityRole="button"
-            style={({ pressed }) => [estilos.chipNota, pressed && estilos.chipNotaTocado]}
-          >
-            <Text style={estilos.chipNotaTexto}>
-              {n.numero ? `Ver nota Nº ${n.numero}` : 'Ver nota'}
-            </Text>
-          </Pressable>
+          <View key={n.id} style={estilos.filaNota}>
+            <Pressable
+              onPress={() => alVerNota(n.id)}
+              accessibilityRole="button"
+              style={({ pressed }) => [estilos.chipNota, pressed && estilos.chipNotaTocado]}
+            >
+              <Text style={estilos.chipNotaTexto}>
+                {n.numero ? `Ver nota Nº ${n.numero}` : 'Ver nota'}
+              </Text>
+            </Pressable>
+            {/* Corregir la nota antes de autorizarla (como administración). */}
+            <Pressable
+              onPress={() => alEditarNota(n.id)}
+              accessibilityRole="button"
+              style={({ pressed }) => [estilos.chipEditar, pressed && estilos.chipNotaTocado]}
+            >
+              <Text style={estilos.chipEditarTexto}>✎ Editar</Text>
+            </Pressable>
+          </View>
         ))}
       </View>
 
@@ -261,7 +275,8 @@ const usarEstilos = hojaDeTema((t) => ({
     fontSize: t.tipografia.tamano.xs,
     color: t.colores.tinta,
   },
-  notas: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.xs, marginTop: 2 },
+  notas: { gap: espaciado.xs, marginTop: 2 },
+  filaNota: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.xs, alignItems: 'center' },
   chipNota: {
     borderWidth: 2,
     borderColor: t.colores.azul,
@@ -274,6 +289,18 @@ const usarEstilos = hojaDeTema((t) => ({
     fontFamily: t.tipografia.familia.fuerte,
     fontSize: t.tipografia.tamano.xs,
     color: t.colores.azul,
+  },
+  chipEditar: {
+    borderWidth: 2,
+    borderColor: t.colores.tinta,
+    borderRadius: radios.sm,
+    paddingHorizontal: espaciado.sm,
+    paddingVertical: 6,
+  },
+  chipEditarTexto: {
+    fontFamily: t.tipografia.familia.fuerte,
+    fontSize: t.tipografia.tamano.xs,
+    color: t.colores.tinta,
   },
   acciones: { flexDirection: 'row', gap: espaciado.sm, marginTop: espaciado.xs },
   boton: {

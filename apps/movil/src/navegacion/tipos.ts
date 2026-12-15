@@ -171,6 +171,14 @@ export type ParametrosApp = {
          */
         notaId?: string
         /**
+         * Edición como ADMINISTRACIÓN: quien autoriza un retiro abre la nota de
+         * OTRO vendedor para corregirla antes de aprobarla. Guarda por
+         * `modificar_nota_pedido` (DEFINER) en vez de la corrección propia, y al
+         * terminar vuelve a la pantalla de autorización. Sólo llega acá desde
+         * "RETIROS PARA AUTORIZAR", que ya está gateada por `aprueba_retiros`.
+         */
+        modoAutorizacion?: boolean
+        /**
          * Desde qué parada del rol de visita se está generando.
          *
          * Queda guardado en la nota: es lo que permite después contar en la
