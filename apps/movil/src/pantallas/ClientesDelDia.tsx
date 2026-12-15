@@ -66,6 +66,22 @@ export function PantallaClientesDelDia({ navigation }: PropsPantalla<'ClientesDe
 
   const lista = candidatos ?? []
 
+  // Cuando el rol maestro no trae candidatos pero el vendedor YA tiene paradas
+  // hoy (las armó desde el mapa o AGREGAR DESTINO), el estado vacío no es "no te
+  // toca nadie": su recorrido existe, sólo que vive en VISITAS / MAPA DE VISITAS
+  // y no en esta lista. Sin esto, armar la ruta por el mapa dejaba esta pantalla
+  // en "la oficina no cargó tu rol maestro", que suena a que se perdió lo que
+  // acababa de cargar. Se lee SÓLO cuando no hay candidatos, para no sumar un
+  // viaje de más al caso normal.
+  const sinCandidatos = !isLoading && !error && lista.length === 0
+  const { data: jornadaHoy, isLoading: cargandoJornada } = useQuery({
+    queryKey: ['jornada-para-vacio', perfil?.id],
+    queryFn: () => obtenerJornadaDeHoy(perfil!.id),
+    enabled: !!perfil && sinCandidatos,
+  })
+  // Las omitidas se sacaron del recorrido: no cuentan como "clientes de hoy".
+  const enRecorrido = (jornadaHoy?.paradas ?? []).filter((p) => p.estado !== 'omitida').length
+
   // Las direcciones de los clientes del día, para ofrecer el selector de
   // sucursal en los que tienen más de una. Una sola consulta para toda la lista,
   // no una por fila.
@@ -247,10 +263,10 @@ export function PantallaClientesDelDia({ navigation }: PropsPantalla<'ClientesDe
             <BotonSecundario titulo="↻  Reintentar" alTocar={() => void refetch()} />
           </>
         ) : lista.length === 0 ? (
-          <Vacio
-            titulo="Hoy no te toca nadie"
-            detalle="O ya visitaste a todos los que estaban para hoy, o la oficina todavía no cargó tu rol maestro."
-            icono="✓"
+          <SinCandidatos
+            cargando={cargandoJornada}
+            enRecorrido={enRecorrido}
+            onVerVisitas={() => navigation.navigate('Visitas')}
           />
         ) : (
           <>
@@ -355,6 +371,49 @@ export function PantallaClientesDelDia({ navigation }: PropsPantalla<'ClientesDe
         />
       </Panel>
     </Pantalla>
+  )
+}
+
+/**
+ * El estado vacío de "CLIENTES DE HOY" cuando el rol maestro no sugiere a nadie.
+ *
+ * Son dos vacíos distintos. Si el vendedor YA tiene paradas hoy —armó la ruta
+ * desde el mapa o AGREGAR DESTINO— no es que "no le toca nadie": su recorrido
+ * existe, sólo que vive en VISITAS, no en esta lista de sugerencias. Mandarlo
+ * ahí evita que crea que se perdió lo que acababa de cargar, que es justo lo que
+ * leía el "la oficina todavía no cargó tu rol maestro" cuando en realidad tenía
+ * el día entero armado. Si de verdad no hay nada hoy, el cartel de siempre.
+ */
+function SinCandidatos({
+  cargando,
+  enRecorrido,
+  onVerVisitas,
+}: {
+  cargando: boolean
+  enRecorrido: number
+  onVerVisitas: () => void
+}) {
+  if (cargando) return <Cargando texto="Revisando tu recorrido de hoy…" />
+
+  if (enRecorrido > 0) {
+    return (
+      <>
+        <Vacio
+          titulo="Tu recorrido de hoy ya está armado"
+          detalle={`Tenés ${enRecorrido} cliente${enRecorrido === 1 ? '' : 's'} en el recorrido de hoy. Esta lista sólo sugiere a quién visitar según el rol que carga la oficina, y hoy no trajo a nadie —por eso está vacía, no porque se haya perdido lo que agregaste—. Tu recorrido se ve y se sigue desde VISITAS.`}
+          icono="🗺"
+        />
+        <BotonSecundario titulo="VER MIS VISITAS DE HOY" alTocar={onVerVisitas} />
+      </>
+    )
+  }
+
+  return (
+    <Vacio
+      titulo="Hoy no te toca nadie"
+      detalle="O ya visitaste a todos los que estaban para hoy, o la oficina todavía no cargó tu rol maestro."
+      icono="✓"
+    />
   )
 }
 
