@@ -30,6 +30,10 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
   const agente = usarAgenteDeImpresion()
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [trabajando, setTrabajando] = useState<string | null>(null)
+  // La fila que el usuario tocó "Quitar"/"Descartar" y está confirmando. La
+  // confirmación es sí/no en la misma fila (no un diálogo aparte: Electron no
+  // abre bien window.confirm). Un solo id: sólo una fila confirma a la vez.
+  const [confirmando, setConfirmando] = useState<string | null>(null)
 
   const puedeImprimir = agente.puedeImprimir
 
@@ -173,6 +177,26 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
     onError: (e: Error) => setMensaje(e.message),
   })
 
+  // Quitar de la cola lo que no hace falta imprimir: una pendiente (el vendedor
+  // ya la sacó en el teléfono, se mandó por error) o descartar una fallida vieja.
+  // Pasa la orden a 'cancelada' —NO la borra, queda el registro— y NO toca la
+  // nota/cobranza: sólo saca el pedido de papel. Reversible: una 'cancelada'
+  // vuelve con "Reintentar" (reencola), o el vendedor la manda de nuevo.
+  const cancelar = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc('cancelar_orden_impresion', { p_orden_id: id })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      setConfirmando(null)
+      void cliente.invalidateQueries({ queryKey: ['cola-impresion'] })
+      void cliente.invalidateQueries({ queryKey: ['cola-impresion-falladas'] })
+      void cliente.invalidateQueries({ queryKey: ['cola-impresion-total'] })
+      setMensaje('Listo: se sacó de la cola, no se va a imprimir. La nota o el cobro no se borran; si hace falta, se pueden volver a mandar.')
+    },
+    onError: (e: Error) => setMensaje(`No se pudo quitar: ${e.message}`),
+  })
+
   const pendientes = ordenes ?? []
   const conFallo = falladas ?? []
 
@@ -232,7 +256,7 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
               <th>De quién</th>
               <th>Estado</th>
               <th>Hace</th>
-              <th style={{ width: 150 }} />
+              <th style={{ width: 210 }} />
             </tr>
           </thead>
           <tbody>
@@ -267,26 +291,63 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
                 </td>
                 <td>{haceCuanto(o.creado_en)}</td>
                 <td>
-                  <button
-                    className="chico primario"
-                    disabled={
-                      soloLectura ||
-                      !puedeImprimir ||
-                      agente.automatico ||
-                      o.estado === 'imprimiendo' ||
-                      trabajando === o.id
-                    }
-                    title={
-                      agente.automatico
-                        ? 'Apagá el automático para imprimir a mano'
-                        : o.estado === 'imprimiendo'
-                          ? 'Ya se está imprimiendo'
-                          : undefined
-                    }
-                    onClick={() => imprimir.mutate(o)}
-                  >
-                    {trabajando === o.id ? 'Imprimiendo…' : 'Imprimir'}
-                  </button>
+                  {confirmando === o.id ? (
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 12.5, color: 'var(--tinta-suave)' }}>¿Quitar?</span>
+                      <button
+                        className="chico peligro"
+                        disabled={cancelar.isPending}
+                        onClick={() => cancelar.mutate(o.id)}
+                      >
+                        {cancelar.isPending ? 'Quitando…' : 'Sí, quitar'}
+                      </button>
+                      <button
+                        className="chico"
+                        disabled={cancelar.isPending}
+                        onClick={() => setConfirmando(null)}
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        className="chico primario"
+                        disabled={
+                          soloLectura ||
+                          !puedeImprimir ||
+                          agente.automatico ||
+                          o.estado === 'imprimiendo' ||
+                          trabajando === o.id
+                        }
+                        title={
+                          agente.automatico
+                            ? 'Apagá el automático para imprimir a mano'
+                            : o.estado === 'imprimiendo'
+                              ? 'Ya se está imprimiendo'
+                              : undefined
+                        }
+                        onClick={() => imprimir.mutate(o)}
+                      >
+                        {trabajando === o.id ? 'Imprimiendo…' : 'Imprimir'}
+                      </button>
+                      {/* Sacar de la cola lo que no hay que imprimir. No requiere
+                          el programa de escritorio (es sólo base), ni apagar el
+                          automático: si el agente la reclama justo, el RPC avisa.
+                          No se ofrece con una impresión en curso. */}
+                      <button
+                        className="chico"
+                        disabled={soloLectura || o.estado === 'imprimiendo' || trabajando === o.id}
+                        title="Sacarla de la cola: no se imprime (no borra la nota ni el cobro)"
+                        onClick={() => {
+                          setMensaje(null)
+                          setConfirmando(o.id)
+                        }}
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -309,7 +370,7 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
                 <th>De quién</th>
                 <th>Motivo</th>
                 <th>Hace</th>
-                <th style={{ width: 130 }} />
+                <th style={{ width: 190 }} />
               </tr>
             </thead>
             <tbody>
@@ -326,13 +387,47 @@ export function PaginaColaImpresion({ soloLectura }: { soloLectura: boolean }) {
                   </td>
                   <td>{haceCuanto(o.creado_en)}</td>
                   <td>
-                    <button
-                      className="chico"
-                      disabled={soloLectura || reintentar.isPending}
-                      onClick={() => reintentar.mutate(o.id)}
-                    >
-                      <Icono nombre="reintentar" tamano={16} /> Reintentar
-                    </button>
+                    {confirmando === o.id ? (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 12.5, color: 'var(--tinta-suave)' }}>¿Descartar?</span>
+                        <button
+                          className="chico peligro"
+                          disabled={cancelar.isPending}
+                          onClick={() => cancelar.mutate(o.id)}
+                        >
+                          {cancelar.isPending ? 'Descartando…' : 'Sí'}
+                        </button>
+                        <button
+                          className="chico"
+                          disabled={cancelar.isPending}
+                          onClick={() => setConfirmando(null)}
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          className="chico"
+                          disabled={soloLectura || reintentar.isPending}
+                          onClick={() => reintentar.mutate(o.id)}
+                        >
+                          <Icono nombre="reintentar" tamano={16} /> Reintentar
+                        </button>
+                        {/* Descartar la fallida sin reintentar: queda 'cancelada'. */}
+                        <button
+                          className="chico"
+                          disabled={soloLectura || cancelar.isPending}
+                          title="Sacarla de la lista sin reintentar (no borra la nota ni el cobro)"
+                          onClick={() => {
+                            setMensaje(null)
+                            setConfirmando(o.id)
+                          }}
+                        >
+                          Descartar
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
