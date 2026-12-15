@@ -8,9 +8,10 @@ import {
   rechazarRetiro,
   retirosParaAprobar,
   textoRenglonRetiro,
-  type NotaDeRetiro,
+  type NotaDeRetiroPendiente,
   type RetiroPanel,
 } from '../servicios/retiros'
+import { EditorNota, type NotaParaEditar } from './EditorNota'
 import { MiFirma } from '../componentes/MiFirma'
 
 /**
@@ -48,6 +49,12 @@ export function PaginaRetiros({ soloLectura = false }: { soloLectura?: boolean }
     onSuccess: invalidar,
     onError: (e: Error) => window.alert('No se pudo rechazar: ' + e.message),
   })
+
+  // #2: el que autoriza puede corregir la NP ANTES de autorizarla. Abre el mismo
+  // editor completo del panel (admin); al guardar, la lista se refresca con los
+  // cambios y recién ahí decide autorizar o rechazar. Los que sólo miran
+  // (ve_retiros) no editan.
+  const [editando, setEditando] = useState<NotaParaEditar | null>(null)
 
   const retiros = data ?? []
 
@@ -90,6 +97,7 @@ export function PaginaRetiros({ soloLectura = false }: { soloLectura?: boolean }
               key={r.retiro_id}
               retiro={r}
               soloLectura={soloLectura}
+              alEditar={soloLectura ? undefined : (n) => setEditando(n)}
               alAprobar={() => aprobar.mutate(r.retiro_id)}
               alRechazar={(motivo) => rechazar.mutate({ retiroId: r.retiro_id, motivo })}
               ocupado={
@@ -100,6 +108,17 @@ export function PaginaRetiros({ soloLectura = false }: { soloLectura?: boolean }
           ))}
         </div>
       )}
+
+      {editando && (
+        <EditorNota
+          nota={editando}
+          alCerrar={() => setEditando(null)}
+          alGuardado={() => {
+            setEditando(null)
+            invalidar()
+          }}
+        />
+      )}
     </>
   )
 }
@@ -107,12 +126,14 @@ export function PaginaRetiros({ soloLectura = false }: { soloLectura?: boolean }
 function TarjetaRetiro({
   retiro,
   soloLectura,
+  alEditar,
   alAprobar,
   alRechazar,
   ocupado,
 }: {
   retiro: RetiroPanel
   soloLectura: boolean
+  alEditar?: (n: NotaParaEditar) => void
   alAprobar: () => void
   alRechazar: (motivo: string) => void
   ocupado: boolean
@@ -142,7 +163,7 @@ function TarjetaRetiro({
 
       <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {retiro.notas.map((n) => (
-          <NotaRevision key={n.id} nota={n} />
+          <NotaRevision key={n.id} nota={n} alEditar={alEditar} />
         ))}
       </div>
 
@@ -197,12 +218,38 @@ function TarjetaRetiro({
   )
 }
 
-function NotaRevision({ nota }: { nota: NotaDeRetiro }) {
+function NotaRevision({
+  nota,
+  alEditar,
+}: {
+  nota: NotaDeRetiroPendiente
+  alEditar?: (n: NotaParaEditar) => void
+}) {
   const items = nota.items ?? []
   return (
     <div style={{ border: '1px solid var(--borde-sutil, #ddd)', borderRadius: 6, padding: 8 }}>
-      <div style={{ fontWeight: 600, marginBottom: 4 }}>
-        Nota {nota.numero ? `Nº ${nota.numero}` : '(pendiente de número)'}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+        <span style={{ fontWeight: 600 }}>
+          Nota {nota.numero ? `Nº ${nota.numero}` : '(pendiente de número)'}
+        </span>
+        {/* Corregir la NP antes de autorizarla: abre el editor completo del panel. */}
+        {alEditar ? (
+          <button
+            className="chico"
+            title="Corregir la nota antes de autorizarla"
+            onClick={() =>
+              alEditar({
+                id: nota.id,
+                numero: nota.numero,
+                vendedor_numero: nota.vendedor_numero,
+                estado: nota.estado,
+                impresa_en: nota.impresa_en,
+              })
+            }
+          >
+            ✎ Editar
+          </button>
+        ) : null}
       </div>
       {items.length === 0 ? (
         <div style={{ color: 'var(--tinta-tenue, #888)', fontSize: '.85rem' }}>Sin renglones</div>

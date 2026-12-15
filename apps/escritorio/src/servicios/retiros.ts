@@ -1,4 +1,4 @@
-import { supabase } from '../nucleo/supabase'
+import { supabase, tokenDeSesion } from '../nucleo/supabase'
 
 /**
  * Retiros a autorizar (#2), lado del panel.
@@ -52,20 +52,31 @@ export interface NotaDeRetiro {
   items: RetiroItem[]
 }
 
+/**
+ * Una nota de un retiro PENDIENTE, con lo mínimo que el editor del panel
+ * (`EditorNota` / `NotaParaEditar`) necesita para abrirla y corregirla antes de
+ * autorizar. El historial sólo se mira, así que no las trae: va aparte.
+ */
+export interface NotaDeRetiroPendiente extends NotaDeRetiro {
+  vendedor_numero: string | null
+  estado: string
+  impresa_en: string | null
+}
+
 export interface RetiroPanel {
   retiro_id: string
   creado_en: string
   vendedor_nombre: string
   cliente_nombre: string
   total: number
-  notas: NotaDeRetiro[]
+  notas: NotaDeRetiroPendiente[]
 }
 
 export async function retirosParaAprobar(): Promise<RetiroPanel[]> {
   const { data, error } = await supabase
     .from('notas_pedido')
     .select(
-      'id, numero, retiro_id, creado_en, cliente_nombre, total,' +
+      'id, numero, retiro_id, creado_en, cliente_nombre, total, vendedor_numero, estado, impresa_en,' +
         ' vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo),' +
         ' items:notas_pedido_items(orden, descripcion, cantidad, servicio, herramienta, codigo_herramienta, codigos_computo)',
     )
@@ -91,7 +102,15 @@ export async function retirosParaAprobar(): Promise<RetiroPanel[]> {
     }
     g.total += Number(f.total) || 0
     if (f.creado_en < g.creado_en) g.creado_en = f.creado_en
-    g.notas.push({ id: f.id, numero: f.numero, total: f.total, items: ordenarItems(f.items) })
+    g.notas.push({
+      id: f.id,
+      numero: f.numero,
+      vendedor_numero: f.vendedor_numero ?? null,
+      estado: f.estado,
+      impresa_en: f.impresa_en ?? null,
+      total: f.total,
+      items: ordenarItems(f.items),
+    })
   }
   return [...porRetiro.values()].sort((a, b) => (a.creado_en < b.creado_en ? 1 : -1))
 }
@@ -176,4 +195,15 @@ export async function aprobarRetiro(retiroId: string): Promise<void> {
 export async function rechazarRetiro(retiroId: string, motivo: string): Promise<void> {
   const { error } = await supabase.rpc('rechazar_retiro', { p_retiro_id: retiroId, p_motivo: motivo })
   if (error) throw error
+  // Avisarle al vendedor por push, para que lo vea sin tener que entrar a mirar y
+  // pueda corregirlo y volver a pedir autorización. Best-effort: si no tiene token
+  // o no hay señal, el rechazo ya quedó y lo ve igual en sus notas pendientes.
+  try {
+    await supabase.functions.invoke('avisar-retiro-rechazado', {
+      headers: { Authorization: `Bearer ${await tokenDeSesion()}` },
+      body: { retiroId },
+    })
+  } catch {
+    /* el aviso es un agregado, no un requisito */
+  }
 }
