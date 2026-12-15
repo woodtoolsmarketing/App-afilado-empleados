@@ -2,6 +2,7 @@ import {
   agruparParaNotas,
   armarPlazoDePago,
   DESCRIPCION_GRUPO_NOTA,
+  etiquetaCondicionPanel,
   ETIQUETA_CONDICION_VENTA,
   ETIQUETA_GRUPO_NOTA,
   ETIQUETA_TIPO_NOTA,
@@ -108,7 +109,9 @@ export function ResumenFacturacion({
           valor={condicionVenta}
           items={(Object.keys(ETIQUETA_CONDICION_VENTA) as CondicionVenta[]).map((c) => ({
             valor: c,
-            etiqueta: ETIQUETA_CONDICION_VENTA[c],
+            // Relabel de presentación: la transferencia se ve "A cuenta 1/2"
+            // según el tipo de nota (factura/presupuesto). Ver etiquetaCondicionPanel.
+            etiqueta: etiquetaCondicionPanel(c, tipoNota),
           }))}
           onChange={(c) => {
             onCondicionVenta(c)

@@ -1,4 +1,5 @@
 export * from './catalogo'
+export * from './comprobante-nota'
 export * from './contactos'
 export * from './fichas-tecnicas'
 export * from './firma-autorizacion'

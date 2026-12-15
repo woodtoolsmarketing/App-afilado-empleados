@@ -105,6 +105,11 @@ import { useIsFocused } from '@react-navigation/native'
 import { CampoDescuento } from './Descuento'
 import { PasoCliente, PasoOperacion } from './Encabezado'
 import { PasoRenglon } from './Renglon'
+import { ComprobanteTransferencia } from './ComprobanteTransferencia'
+import {
+  subirYAdjuntarComprobantes,
+  type ComprobanteElegido,
+} from '../../servicios/comprobanteNota'
 import type { PropsPantalla } from '../../navegacion/tipos'
 import { hojaDeTema, usarTema } from '../../nucleo/tema'
 
@@ -157,6 +162,13 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
   /** Cómo se cobra. Va a la columna "Condicion de Venta" del talonario. */
   const [condicionVenta, setCondicionVenta] = useState<CondicionVenta | null>(null)
   const [condicionDetalle, setCondicionDetalle] = useState('')
+  /**
+   * Comprobantes de transferencia elegidos (foto/PDF), todavía sin subir. Viven
+   * en un ref porque son OPCIONALES y la subida es best-effort DESPUÉS de
+   * emitir: el formulario no necesita re-renderizar por esto. Lo mantiene al día
+   * el componente ComprobanteTransferencia con su `onCambio`.
+   */
+  const comprobantesRef = useRef<ComprobanteElegido[]>([])
 
   // El plazo se guarda como un solo texto "15-45"; acá se lo lee partido.
   const plazoElegido = plazoDePago(condicionDetalle)
@@ -1260,6 +1272,26 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
     },
     onSuccess: async (notas) => {
       setCreadas(notas.map((n) => n.id))
+
+      // El comprobante es OPCIONAL y la nota ya existe: se sube best-effort, sin
+      // awaitear ni frenar el resto. Si falla, la nota no se pierde. Se gatea por
+      // la condición final (no sólo por el ref) para no arrastrar un comprobante
+      // elegido y después descartado al cambiar de condición.
+      if (condicionVenta === 'transferencia' && comprobantesRef.current.length > 0) {
+        const elegidos = comprobantesRef.current
+        comprobantesRef.current = []
+        void (async () => {
+          try {
+            await subirYAdjuntarComprobantes(
+              notas.map((n) => n.id),
+              elegidos,
+            )
+          } catch {
+            // best-effort: la nota ya está creada; el comprobante se puede
+            // volver a adjuntar desde el panel si hace falta.
+          }
+        })()
+      }
       // La nota ya existe en el servidor: el borrador dejó de ser una red de
       // seguridad y pasó a ser una trampa. Si quedara, la próxima vez le
       // ofrecería al vendedor "seguir" una nota que ya está creada.
@@ -2033,6 +2065,17 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                   }}
                   placeholder="Ej. Retira y paga en fábrica"
                   error={errores.condicion_venta_detalle}
+                />
+              ) : null}
+
+              {/* ── Comprobante de la transferencia (opcional) ──────────────
+                  Sólo para transferencia bancaria. No bloquea emitir: junta lo
+                  elegido y se sube best-effort después de crear la nota. */}
+              {condicionVenta === 'transferencia' ? (
+                <ComprobanteTransferencia
+                  onCambio={(elegidos) => {
+                    comprobantesRef.current = elegidos
+                  }}
                 />
               ) : null}
 

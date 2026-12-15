@@ -34,6 +34,7 @@
     "expo-crypto": "~14.0.2",
     "expo-dev-client": "~5.0.8",
     "expo-device": "~7.0.2",
+    "expo-document-picker": "~13.0.3",
     "expo-file-system": "~18.0.6",
     "expo-font": "~13.0.2",
     "expo-image": "~2.0.4",

@@ -2,10 +2,13 @@ import {
   ETIQUETA_ESTADO_NOTA,
   ETIQUETA_TIPO_NOTA,
   ETIQUETA_TIPO_SERVICIO,
+  etiquetaCondicionPanel,
   generarDocumentoImpresion,
   notaImprimibleDesdeFila,
   numeroDeNotaImpreso,
   type ClienteBuscado,
+  type ComprobanteNota,
+  type CondicionVenta,
   type EstadoNotaPedido,
   type OpcionesImpresion,
   type TipoNotaPedido,
@@ -14,6 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
+import { ComprobantesDeNota } from '../componentes/ComprobantesDeNota'
 import { Icono } from '../componentes/Iconos'
 import { usarConsola } from '../nucleo/consola'
 import { obtenerImpresoraDeUsuario } from '../nucleo/impresora'
@@ -53,6 +57,11 @@ interface NotaFila {
    * primeras, para que la oficina no saque una sin la firma salteando la autorización.
    */
   aprobacion: 'esperando' | 'aprobada' | 'rechazada' | null
+  /** Cómo se cobra. En el panel la transferencia se relabelea a "A cuenta 1/2". */
+  condicion_venta: CondicionVenta | null
+  condicion_venta_detalle: string | null
+  /** Comprobantes de pago adjuntos (foto/PDF). [] o null si no hay. */
+  comprobantes: ComprobanteNota[] | null
   vendedor: { nombre_completo: string; codigo_vendedor: string | null } | null
 }
 
@@ -159,7 +168,7 @@ export function PaginaNotasPedido({
       let q = supabase
         .from('notas_pedido')
         .select(
-          'id, numero, vendedor_numero, tipo_nota, estado, cliente_id, cliente_codigo, cliente_nombre, cliente_cuit, zona, servicios, total, creado_en, impresa_en, aprobacion, vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo, codigo_vendedor)',
+          'id, numero, vendedor_numero, tipo_nota, estado, cliente_id, cliente_codigo, cliente_nombre, cliente_cuit, zona, servicios, total, creado_en, impresa_en, aprobacion, condicion_venta, condicion_venta_detalle, comprobantes, vendedor:perfiles!notas_pedido_vendedor_id_fkey(nombre_completo, codigo_vendedor)',
           { count: 'exact' },
         )
         .order('creado_en', { ascending: false })
@@ -748,6 +757,15 @@ export function PaginaNotasPedido({
                         <small>{ETIQUETA_TIPO_NOTA[n.tipo_nota]}</small>
                       </>
                     )}
+                    {n.condicion_venta ? (
+                      <>
+                        <br />
+                        {/* La transferencia se ve "A cuenta 1/2" según el tipo de
+                            nota; el resto, su nombre normal. Ver etiquetaCondicionPanel. */}
+                        <small>{etiquetaCondicionPanel(n.condicion_venta, n.tipo_nota)}</small>
+                      </>
+                    ) : null}
+                    <ComprobantesDeNota comprobantes={n.comprobantes} />
                   </td>
                   <td>
                     {n.total
