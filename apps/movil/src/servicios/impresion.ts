@@ -365,6 +365,10 @@ function armarPlanillaCobros(
   return {
     vendedor_numero: vendedorNumero,
     esPresupuesto,
+    // La planilla del móvil es sólo en pesos: cada importe se arma con
+    // formatearPesos y no hay camino para dólares. Ver el split por moneda
+    // en el panel. (Rotula la hoja, no afecta los importes ya escritos.)
+    moneda: 'ARS',
     fecha: formatearFechaCorta(`${fecha}T12:00:00`),
     cobros: renglones,
     total_general: formatearPesos(cobros.reduce((suma, c) => suma + c.total, 0)),
