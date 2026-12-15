@@ -79,6 +79,11 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
   const [avisoMaps, setAvisoMaps] = useState<string | null>(null)
   // La ventana que pregunta CÓMO arrancar: con Google Maps o guiado por la app.
   const [eligiendoModo, setEligiendoModo] = useState(false)
+  // Si el vendedor tocó un cliente para visitarlo SIN haber iniciado el
+  // recorrido, lo mandamos a iniciarlo primero y guardamos acá qué parada quería
+  // cargar. Al terminar de arrancar —y si no se fue a Google Maps— le abrimos ese
+  // parte solo, para que el "iniciá primero" no le cueste un toque de más.
+  const visitarTrasIniciar = useRef<string | null>(null)
   // Cuánto ocupa el mapa en pantalla. El vendedor lo AGRANDA para ver bien el
   // trazado o lo ACHICA para llegar antes a la lista de destinos; arranca en el
   // tamaño de siempre (índice 1). Es sólo de esta pantalla: no se guarda.
@@ -431,8 +436,24 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
       }
 
       if (motivos.length > 0) setAvisoMaps(motivos.join('\n\n'))
+
+      // Si el arranque vino de tocar un cliente para visitarlo, y NO se fue a
+      // Google Maps (ahí ya está manejando), le abrimos el parte de ese cliente:
+      // es lo que quiso hacer cuando tocó, y así iniciar no le cuesta un toque de
+      // más. Si eligió Maps, el parte lo carga al volver con LLEGUÉ.
+      const paradaId = visitarTrasIniciar.current
+      visitarTrasIniciar.current = null
+      if (paradaId && !r?.maps?.abierto) {
+        yaPreguntado.current = paradaId
+        navigation.navigate('DestinoVisitado', { paradaId })
+      }
     },
-    onError: (e: Error) => Alert.alert('No pudimos iniciar el recorrido', e.message),
+    onError: (e: Error) => {
+      // El inicio falló (sin permiso, sin señal): no arrastramos el "abrir parte"
+      // a un próximo arranque que no lo pidió.
+      visitarTrasIniciar.current = null
+      Alert.alert('No pudimos iniciar el recorrido', e.message)
+    },
   })
 
   /**
@@ -704,6 +725,57 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
       arrancar.mutate({ irAGoogleMaps })
     },
     [arrancar],
+  )
+
+  /**
+   * Tocó un cliente para cargar la visita, pero el recorrido todavía no se
+   * inició.
+   *
+   * No lo dejamos visitar "en frío": primero tiene que INICIAR el recorrido, que
+   * es lo que enciende el seguimiento —la oficina lo ve en la calle— y deja la
+   * jornada EN CURSO en vez de "planificada". Guardamos qué cliente quería
+   * visitar y abrimos la ventana de inicio; al arrancar le abrimos ese parte solo
+   * (ver `arrancar`), así no le cuesta un toque de más.
+   */
+  const pedirIniciarAntes = useCallback((p: ParadaCompleta) => {
+    const nombre = p.cliente?.razon_social ?? p.razon_social_snapshot ?? 'este destino'
+    Alert.alert(
+      'Primero iniciá el recorrido',
+      `Para cargar la visita de ${nombre} tenés que iniciar el recorrido de hoy. Así la oficina te ve en la calle y la app te va guiando destino por destino.`,
+      [
+        { text: 'Volver', style: 'cancel' },
+        {
+          text: 'Iniciar recorrido',
+          onPress: () => {
+            visitarTrasIniciar.current = p.id
+            setEligiendoModo(true)
+          },
+        },
+      ],
+    )
+  }, [])
+
+  /**
+   * Qué hace TOCAR la fila de un destino (no sus botones de la derecha).
+   *
+   * - Visitada: reabre el parte para corregirlo.
+   * - Pendiente / en camino: carga la visita, pero si el recorrido todavía no se
+   *   inició, primero manda a iniciarlo (no se visita "en frío").
+   * - No visitada / omitida: la fila no hace nada; se opera por sus botones.
+   */
+  const alTocarFila = useCallback(
+    (p: ParadaCompleta): (() => void) | undefined => {
+      const abrirParte = () => {
+        yaPreguntado.current = p.id
+        navigation.navigate('DestinoVisitado', { paradaId: p.id })
+      }
+      if (p.estado === 'visitada') return abrirParte
+      if (p.estado === 'pendiente' || p.estado === 'en_camino') {
+        return !enCurso && !finalizada ? () => pedirIniciarAntes(p) : abrirParte
+      }
+      return undefined
+    },
+    [enCurso, finalizada, navigation, pedirIniciarAntes],
   )
 
   /**
@@ -1037,16 +1109,7 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
                     drag={drag}
                     isActive={isActive}
                     arrastrable={!finalizada && abierta}
-                    alTocar={
-                      // Pendiente / en camino: cargar la visita. VISITADA: reabrir
-                      // el parte para corregirlo. No visitada / omitida: no por acá.
-                      ['pendiente', 'en_camino', 'visitada'].includes(p.estado)
-                        ? () => {
-                            yaPreguntado.current = p.id
-                            navigation.navigate('DestinoVisitado', { paradaId: p.id })
-                          }
-                        : undefined
-                    }
+                    alTocar={alTocarFila(p)}
                     alViajar={!finalizada && abierta ? () => viajarA(p) : undefined}
                     alEliminar={!finalizada && abierta ? () => pedirQuitar(p) : undefined}
                     alReactivar={
@@ -1134,7 +1197,12 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
       <ModalInicioRecorrido
         visible={eligiendoModo}
         alElegir={elegirModo}
-        alCerrar={() => setEligiendoModo(false)}
+        alCerrar={() => {
+          // Si venía de tocar un cliente y cancela el inicio, no arrastramos ese
+          // "abrir parte" a un arranque posterior que no lo pidió.
+          visitarTrasIniciar.current = null
+          setEligiendoModo(false)
+        }}
       />
     </Pantalla>
   )
