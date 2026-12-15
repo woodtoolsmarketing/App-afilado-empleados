@@ -400,7 +400,7 @@ function SinCandidatos({
       <>
         <Vacio
           titulo="Tu recorrido de hoy ya está armado"
-          detalle={`Tenés ${enRecorrido} cliente${enRecorrido === 1 ? '' : 's'} en el recorrido de hoy. Esta lista sólo sugiere a quién visitar según el rol que carga la oficina, y hoy no trajo a nadie —por eso está vacía, no porque se haya perdido lo que agregaste—. Tu recorrido se ve y se sigue desde VISITAS.`}
+          detalle={`Tenés ${enRecorrido} cliente${enRecorrido === 1 ? '' : 's'} en tu recorrido de hoy. El rol que carga la oficina hoy está vacío, pero no se perdió nada.`}
           icono="🗺"
         />
         <BotonSecundario titulo="VER MIS VISITAS DE HOY" alTocar={onVerVisitas} />
