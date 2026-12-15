@@ -8,6 +8,7 @@ import { Aviso, Cargando, Vacio } from '../componentes/Estado'
 import { Encabezado } from '../componentes/Encabezado'
 import { BarraPanel, Pantalla, Panel, TituloPanel } from '../componentes/Pantalla'
 import {
+  cancelarMiOrden,
   encolarRol,
   historialDeRolesPropio,
   miColaDeImpresion,
@@ -63,6 +64,33 @@ export function PantallaMisImpresiones({ navigation }: PropsPantalla<'MisImpresi
     onError: (e: Error) => Alert.alert('No pudimos mandarlo a la oficina', e.message),
   })
 
+  // Sacar de la cola algo propio que no hace falta imprimir. Pasa a 'cancelada'
+  // (no borra la nota ni el cobro) vía la RLS de órdenes propias. Confirma antes.
+  const cancelar = useMutation({
+    mutationFn: (id: string) => cancelarMiOrden(id),
+    onSuccess: (quitada) => {
+      void cola.invalidateQueries({ queryKey: ['mi-cola-impresion'] })
+      if (!quitada) {
+        Alert.alert(
+          'Ya empezó a imprimirse',
+          'Esa impresión ya salió o la está sacando la oficina justo ahora, así que no se puede quitar.',
+        )
+      }
+    },
+    onError: (e: Error) => Alert.alert('No pudimos quitarla', e.message),
+  })
+
+  const confirmarQuitar = (orden: OrdenEnMiCola) => {
+    Alert.alert(
+      'Quitar de la cola',
+      `¿Sacar "${orden.descripcion}" de la cola? No se va a imprimir en la oficina. No se borra la nota ni el cobro; podés volver a mandarlo cuando quieras.`,
+      [
+        { text: 'No', style: 'cancel' },
+        { text: 'Sí, quitar', style: 'destructive', onPress: () => cancelar.mutate(orden.id) },
+      ],
+    )
+  }
+
   const ordenes = data ?? []
   const hayHistorial = historial.length > 0
 
@@ -91,7 +119,12 @@ export function PantallaMisImpresiones({ navigation }: PropsPantalla<'MisImpresi
             ) : null}
             <View style={estilos.lista}>
               {ordenes.map((o) => (
-                <Fila key={o.id} orden={o} />
+                <Fila
+                  key={o.id}
+                  orden={o}
+                  quitando={cancelar.isPending}
+                  alQuitar={() => confirmarQuitar(o)}
+                />
               ))}
             </View>
           </>
@@ -138,7 +171,15 @@ export function PantallaMisImpresiones({ navigation }: PropsPantalla<'MisImpresi
   )
 }
 
-function Fila({ orden }: { orden: OrdenEnMiCola }) {
+function Fila({
+  orden,
+  alQuitar,
+  quitando,
+}: {
+  orden: OrdenEnMiCola
+  alQuitar: () => void
+  quitando: boolean
+}) {
   const estilos = usarEstilos()
   const imprimiendo = orden.estado === 'imprimiendo'
 
@@ -161,6 +202,23 @@ function Fila({ orden }: { orden: OrdenEnMiCola }) {
         <Text style={estilos.desc}>{orden.descripcion}</Text>
         <Text style={[estilos.estado, imprimiendo && estilos.estadoImprimiendo]}>{estado}</Text>
       </View>
+      {/* Sólo se puede sacar lo que todavía ESPERA: una que ya se está
+          imprimiendo no (el papel ya está saliendo). */}
+      {imprimiendo ? null : (
+        <Pressable
+          onPress={alQuitar}
+          disabled={quitando}
+          accessibilityRole="button"
+          accessibilityLabel={`Quitar de la cola: ${orden.descripcion}`}
+          style={({ pressed }) => [
+            estilos.quitar,
+            pressed && estilos.quitarTocado,
+            quitando && estilos.reimprimirInerte,
+          ]}
+        >
+          <Text style={estilos.quitarTexto}>Quitar</Text>
+        </Pressable>
+      )}
     </View>
   )
 }
@@ -266,6 +324,23 @@ const usarEstilos = hojaDeTema((t) => ({
     color: t.colores.tintaSuave,
   },
   estadoImprimiendo: { color: t.colores.verdeOscuro, fontFamily: t.tipografia.familia.fuerte },
+
+  // Botón "Quitar" de cada fila de la cola (sólo en las que todavía esperan).
+  quitar: {
+    minHeight: TOQUE_MINIMO,
+    paddingHorizontal: espaciado.md,
+    justifyContent: 'center',
+    borderRadius: radios.sm,
+    borderWidth: 2,
+    borderColor: t.colores.rojoAccion,
+    backgroundColor: 'transparent',
+  },
+  quitarTocado: { opacity: 0.6 },
+  quitarTexto: {
+    fontFamily: t.tipografia.familia.fuerte,
+    fontSize: t.tipografia.tamano.sm,
+    color: t.colores.rojoAccion,
+  },
 
   // Historial de roles
   historial: {

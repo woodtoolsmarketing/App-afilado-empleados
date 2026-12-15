@@ -73,6 +73,30 @@ export async function miColaDeImpresion(): Promise<OrdenEnMiCola[]> {
   return (data ?? []) as unknown as OrdenEnMiCola[]
 }
 
+/**
+ * El vendedor saca de la cola algo PROPIO que no hace falta imprimir (una nota
+ * que ya resolvió, un rol o cobranza que mandó de más).
+ *
+ * Sólo las propias y PENDIENTES: la policy RLS `ordenes_impresion_cancelar_propia`
+ * ya lo acota (pedida_por = auth.uid() + estado 'pendiente' → 'cancelada'), así que
+ * no hace falta ninguna función con privilegios. No borra la fila ni toca la
+ * nota/cobro: sólo saca el pedido de papel. Una que ya empezó a imprimirse
+ * ('imprimiendo') no se puede cancelar: no matchea y no pasa nada.
+ *
+ * Devuelve false si no quitó nada (ya empezó a imprimirse o se resolvió entre
+ * medio): el llamador refresca y avisa.
+ */
+export async function cancelarMiOrden(id: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('ordenes_impresion')
+    .update({ estado: 'cancelada' })
+    .eq('id', id)
+    .eq('estado', 'pendiente')
+    .select('id')
+  if (error) throw error
+  return (data?.length ?? 0) > 0
+}
+
 /** Un rol que este vendedor ya mandó a imprimir y que la oficina resolvió. */
 export interface RolImpreso {
   id: string
