@@ -1045,7 +1045,7 @@ export function EditorRenglon({
           onChange={(t) => alCambiar({ dientes_rotos_cantidad: t.replace(/\D/g, '') })}
           inputMode="numeric"
           error={errores.dientes_rotos_cantidad}
-          ayuda="Se descuentan de los dientes a afilar."
+          ayuda="No bajan la cuenta: quedan anotados en la descripción."
         />
       )
     }
@@ -1061,17 +1061,11 @@ export function EditorRenglon({
             marcador="Contestá sí o no"
             valor={item.reparar_dientes === null ? null : item.reparar_dientes ? 'si' : 'no'}
             items={[
-              { valor: 'si', etiqueta: 'SÍ, REPONERLOS', descripcion: 'Los rotos se reponen y los sanos se rectifican' },
+              { valor: 'si', etiqueta: 'SÍ, REPONERLOS', descripcion: 'Los rotos se reponen aparte y la pieza se rectifica' },
               {
                 valor: 'no',
                 etiqueta: 'NO',
-                descripcion: `Sólo se descuentan de los dientes a ${
-                  item.servicio === 'rectificado'
-                    ? 'rectificar'
-                    : item.servicio === 'reparacion'
-                      ? 'reparar'
-                      : 'afilar'
-                }`,
+                descripcion: 'No se reponen: se cuentan igual y van anotados en la descripción',
               },
             ]}
             onChange={(v) =>

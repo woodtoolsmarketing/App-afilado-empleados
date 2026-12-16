@@ -1910,24 +1910,25 @@ export function PasoRenglon({
                   {
                     valor: 'si',
                     etiqueta: 'SÍ, REPARARLOS',
-                    descripcion: 'Los rotos se reparan y los sanos se rectifican',
+                    descripcion: 'Los rotos se reparan aparte y la pieza se rectifica',
                   },
                   {
                     valor: 'no',
                     etiqueta: 'NO',
-                    descripcion: 'Sólo se descuentan de los dientes a afilar',
+                    descripcion: 'No se reparan: se cuentan igual y van anotados en la descripción',
                   },
                 ]}
                 /**
                  * La respuesta parte el renglón en dos trabajos, o en ninguno.
                  *
-                 * Sin reparar hay un solo trabajo: se AFILAN los dientes sanos y
-                 * los rotos quedan afuera de la cuenta.
+                 * Sin reparar hay un solo trabajo: se AFILAN (o rectifican) TODOS
+                 * los dientes —los rotos también, no bajan la cuenta— y los rotos
+                 * quedan anotados en la descripción del renglón.
                  *
-                 * Reparándolos hay dos, sobre la misma pieza y con precios
-                 * distintos: los rotos se REPARAN, con su código, y los sanos ya
-                 * no se afilan sino que se RECTIFICAN. Son dos líneas de la misma
-                 * nota, cada una con su código y su cantidad.
+                 * Reparándolos hay dos trabajos sobre la misma pieza, con precios
+                 * distintos: los rotos se REPARAN —su código, su cantidad— y la
+                 * pieza ya no se afila sino que se RECTIFICA, que igual cuenta
+                 * todos los dientes. Son dos líneas de la misma nota.
                  *
                  * La operación se toca únicamente si la puso la app —eso es lo
                  * que recuerda `servicio_antes_de_rotos`—. Un rectificado que

@@ -2296,9 +2296,9 @@ function dibujarCampo(
     return campo(ETIQUETAS_CAMPO[c], {
       valor: item.dientes_rotos_cantidad,
       error: err.dientes_rotos_cantidad,
-      ayuda: 'Se descuentan de los dientes a afilar.',
+      ayuda: 'No bajan la cuenta: quedan anotados en la descripción.',
       alMontar: ({ entrada, ayuda }) => {
-        refsCampos[c] = { entrada, ayuda, texto: () => 'Se descuentan de los dientes a afilar.' }
+        refsCampos[c] = { entrada, ayuda, texto: () => 'No bajan la cuenta: quedan anotados en la descripción.' }
       },
       alCambiar: (v) => {
         // Sólo enteros: medio diente roto no existe.
@@ -2324,7 +2324,7 @@ function dibujarCampo(
         valor: item.reparar_dientes === null ? null : item.reparar_dientes ? 'si' : 'no',
         items: [
           { valor: 'si' as const, etiqueta: 'SÍ, REPARARLOS · se cobran aparte' },
-          { valor: 'no' as const, etiqueta: 'NO · sólo se descuentan' },
+          { valor: 'no' as const, etiqueta: 'NO · se cuentan igual' },
         ],
         alCambiar: (v) => {
           item.reparar_dientes = v === 'si'

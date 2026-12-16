@@ -1531,9 +1531,9 @@ export interface FormularioItemNota {
 
   // ── Dientes rotos ─────────────────────────────────────────────────────────
   //
-  // Un diente roto no se afila: se descuenta del total a afilar. Y si además
-  // se lo repara, esa reparación se cobra aparte, con su propio código de
-  // cómputo —el de reparación por ancho de corte— y su propio precio.
+  // Un diente roto se afila igual que los demás: no baja el total a afilar.
+  // Y si además se lo repara, esa reparación se cobra aparte, con su propio
+  // código de cómputo —el de reparación por ancho de corte— y su propio precio.
   /** Cuántos, en números. Sólo cuenta si `dientes_rotos` está en sí. */
   dientes_rotos_cantidad: string
   /**
@@ -2563,15 +2563,17 @@ export function calcularTotalPorDientes(
 // Cómputo del renglón
 //
 // Un renglón puede dar MÁS DE UNA línea de cómputo. El caso es el de los
-// dientes rotos: un diente roto no se afila, así que se descuenta del total a
-// afilar, y si además se lo repara esa reparación se cobra aparte, con el
-// código de reparación que corresponde al ancho de corte.
+// dientes rotos: el afilado cuenta TODOS los dientes —los rotos no bajan la
+// cuenta—, y si además se los repara esa reparación se cobra aparte, con el
+// código de reparación que corresponde al ancho de corte. Reparar vuelve
+// rectificado el trabajo de la pieza entera (no sólo de los sanos).
 //
 //   2 sierras de 96 dientes, 5 rotos, con reparación
-//     → AFILADO      187 dientes × $ 248,85
+//     → RECTIFICADO  192 dientes × $ 248,85
 //     → REPARACIÓN     5 dientes × $ 1.500,35
 //
-// Si el cliente NO quiere repararlos, los 5 simplemente no se cobran.
+// Si el cliente NO quiere repararlos, queda una sola línea: AFILADO de los
+// 192 dientes. Los 5 rotos se cuentan igual y quedan anotados en la descripción.
 //
 // La cuenta vive acá y no en la pantalla porque la usan cuatro lugares —el
 // formulario, la vista previa, el alta en la base y la impresión— y ya pasó
@@ -2583,8 +2585,9 @@ export function calcularTotalPorDientes(
  *
  * El rectificado va aparte del afilado aunque los dos se cobren por diente:
  * son casillas distintas en la tabla técnica y rótulos distintos en la
- * comercial. Un renglón puede tener dos —los dientes sanos rectificados y los
- * rotos reparados— y en fábrica hay que poder ver cuál es cuál.
+ * comercial. Un renglón puede tener dos —la pieza entera rectificada (todos
+ * los dientes) y los rotos reparados aparte— y en fábrica hay que poder ver
+ * cuál es cuál.
  */
 export type ConceptoComputo =
   | 'afilado'
@@ -2695,7 +2698,7 @@ function totalSinCargo(): number {
  * Aplica el descuento del renglón a cada línea ya calculada.
  *
  * Va al final y no adentro de cada cuenta para que la aritmética del trabajo
- * —dientes sanos, rascadores, rotos— quede escrita en un solo lugar y el
+ * —los dientes, los rascadores, la reparación— quede escrita en un solo lugar y el
  * descuento sea lo último que pasa. Es también el orden en que se negocia: se
  * arma el trabajo y recién después se acuerda cuánto se rebaja.
  *
@@ -3779,8 +3782,8 @@ const LARGO_MAXIMO_LINEA = 120
  * Cómo se anuncia el trabajo de un renglón.
  *
  * Casi siempre es su operación a secas. La excepción es el renglón que además
- * repara sus dientes rotos: ahí son DOS trabajos sobre la misma pieza —los
- * rotos se reparan, los sanos se rectifican— y los dos tienen que estar en la
+ * repara sus dientes rotos: ahí son DOS trabajos sobre la misma pieza —se
+ * rectifica la pieza entera y los rotos se reparan aparte— y los dos tienen que estar en la
  * descripción. Es lo primero que se lee en fábrica, y leer sólo RECTIFICADO
  * manda a hacer la mitad del trabajo.
  *
