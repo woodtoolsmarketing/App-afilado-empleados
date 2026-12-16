@@ -1412,7 +1412,7 @@ function pasoEncabezado(): HTMLElement {
 /** Los campos que son una medida en milímetros, no una cantidad ni un precio. */
 const MEDIDAS = new Set<CampoItem>([
   'diametro_exterior', 'diametro', 'ancho_corte', 'largo', 'ancho',
-  'largo_util', 'largo_rebajado', 'espesor', 'paso',
+  'largo_util', 'largo_rebajado', 'espesor', 'paso', 'desarrollo',
 ])
 
 const ETIQUETAS_CAMPO: Record<CampoItem, string> = {
@@ -1426,6 +1426,7 @@ const ETIQUETAS_CAMPO: Record<CampoItem, string> = {
   ancho_corte: 'ANCHO DE CORTE',
   largo: 'LARGO',
   ancho: 'ANCHO',
+  desarrollo: 'DESARROLLO (m)',
   largo_util: 'LARGO ÚTIL',
   largo_rebajado: '¿A QUÉ LARGO SE REBAJA?',
   espesor: 'ESPESOR',

@@ -88,6 +88,15 @@ const OPCIONES: Destino[] = [
     permiso: 'notas_pedido',
   },
   {
+    // Mirar el rol en pantalla sin imprimirlo: el HTML real que sale en papel,
+    // metido en un WebView. Separado de "IMPRIMIR": querían poder verlo sin
+    // verse obligados a mandarlo a la impresora. No se gatea por `imprime_roles`
+    // (ese gate es para quién IMPRIME en la oficina): ver el propio recorrido es
+    // inocuo y lo puede todo el mundo.
+    etiqueta: 'VER ROL DE VISITA',
+    ir: (n) => n.navigate('VerRolDeVisita'),
+  },
+  {
     // La planilla del recorrido de hoy: la misma que arma la oficina, para
     // imprimirla en la impresora de la oficina. Toca una vez y sale: la pantalla
     // se abre ya mandándola a imprimir (ver `imprimirAlEntrar`), sin pedir otro
@@ -184,6 +193,7 @@ const ETIQUETA_PANTALLA: Record<string, string> = {
   CalendarioEnvios: 'Próximas visitas',
   CalendarioVisitas: 'Calendario de visitas',
   RolDeVisita: 'Rol de visita',
+  VerRolDeVisita: 'Ver rol de visita',
   MisImpresiones: 'Mis impresiones',
   AdminUsuarios: 'Usuarios y teléfonos',
   AdminClientes: 'Clientes (cartera)',

@@ -3,9 +3,11 @@ import {
   espaciado,
   estaUbicada,
   ETIQUETA_ESTADO_PARADA,
+  ETIQUETA_MOTIVO_NO_VISITA,
   ETIQUETA_PRIORIDAD,
   formatearDistancia,
   formatearDuracion,
+  FORMULARIO_VISITA_VACIO,
   radios,
   todaviaNoLeToca,
   TOQUE_MINIMO,
@@ -34,9 +36,11 @@ import {
   obtenerJornadaDeHoy,
   quitarParadaDelRecorrido,
   reactivarParada,
+  registrarVisita,
   reordenarParadas,
   type JornadaCompleta,
 } from '../servicios/jornada'
+import { paradasConNotaDeHoy } from '../servicios/notasPedido'
 import { misCambiosPendientes, type CambioPendiente } from '../servicios/cambiosDireccion'
 import { usarPermisos } from '../servicios/permisos'
 import {
@@ -107,6 +111,18 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
     queryFn: misCambiosPendientes,
     staleTime: 60_000,
   })
+
+  // #9: qué paradas/clientes tienen una nota de pedido HECHA HOY, para el tilde
+  // "NOTA ✓" de la fila. Se cruza por las dos llaves (parada_id y cliente_id):
+  // muchas notas quedaron sin `parada_id` —el trigger que lo rellenaba se sacó el
+  // 27/11—, así que el cliente_id es lo único que las ata a su parada.
+  const { data: conNotaHoy } = useQuery({
+    queryKey: ['paradas-con-nota-hoy', perfil?.id],
+    queryFn: () => paradasConNotaDeHoy(perfil!.id),
+    enabled: !!perfil,
+  })
+  const notaParadaIds = useMemo(() => new Set(conNotaHoy?.paradaIds ?? []), [conNotaHoy])
+  const notaClienteIds = useMemo(() => new Set(conNotaHoy?.clienteIds ?? []), [conNotaHoy])
   // Las omitidas no se muestran: quitar un destino lo marca 'omitida' y, al
   // filtrarlo acá, desaparece de la lista y del mapa en el acto. Sigue existiendo
   // en la base (para el historial), pero del recorrido de hoy se fue.
@@ -709,6 +725,40 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
     [reactivar],
   )
 
+  // ── #7: marcar que el cliente "no estaba / no atendió" ──────────────────────
+  // Un atajo desde la fila para cerrar la parada como "No visitada" sin abrir el
+  // parte entero: el caso más común del día ("fui y no estaba") en un toque. Se
+  // manda como visitado=false, motivo "cliente ausente" y una observación por
+  // defecto —la observación es obligatoria (CHECK de la base)—. Queda igual que
+  // si se cargara desde el parte: reaparece con la cruz roja y se puede reabrir.
+  const marcarNoEstaba = useMutation({
+    mutationFn: (paradaId: string) =>
+      registrarVisita({
+        ...FORMULARIO_VISITA_VACIO,
+        parada_id: paradaId,
+        visitado: false,
+        motivo_no_visita: 'cliente_ausente',
+        observacion: ETIQUETA_MOTIVO_NO_VISITA.cliente_ausente,
+      }),
+    onError: (e: Error) => Alert.alert('No pudimos marcarlo', e.message),
+    onSuccess: () => void cliente.invalidateQueries({ queryKey: ['jornada-hoy', perfil?.id] }),
+  })
+
+  const pedirNoEstaba = useCallback(
+    (p: ParadaCompleta) => {
+      const nombre = p.cliente?.razon_social ?? p.razon_social_snapshot ?? 'este destino'
+      Alert.alert(
+        'No estaba / no atendió',
+        `¿Marcar que ${nombre} no estaba? Queda como "No visitada"; si volvés, la reabrís desde la cruz roja.`,
+        [
+          { text: 'Volver', style: 'cancel' },
+          { text: 'No estaba', onPress: () => marcarNoEstaba.mutate(p.id) },
+        ],
+      )
+    },
+    [marcarNoEstaba],
+  )
+
   // Llegó desde "INICIAR RECORRIDO": se pregunta cómo arrancar.
   useEffect(() => {
     if (debeIniciar && jornada && !enCurso && !finalizada && !arrancar.isPending) {
@@ -1109,9 +1159,18 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
                     drag={drag}
                     isActive={isActive}
                     arrastrable={!finalizada && abierta}
+                    tieneNota={
+                      notaParadaIds.has(p.id) ||
+                      (!!p.cliente_id && notaClienteIds.has(p.cliente_id))
+                    }
                     alTocar={alTocarFila(p)}
                     alViajar={!finalizada && abierta ? () => viajarA(p) : undefined}
                     alEliminar={!finalizada && abierta ? () => pedirQuitar(p) : undefined}
+                    // "No estaba" sólo con el recorrido EN CURSO: es un resultado
+                    // de visita, como cargar el parte (que también exige iniciar).
+                    alNoEstaba={
+                      !finalizada && abierta && enCurso ? () => pedirNoEstaba(p) : undefined
+                    }
                     alReactivar={
                       !finalizada && p.estado === 'no_visitada' ? () => pedirReactivar(p) : undefined
                     }
@@ -1335,10 +1394,12 @@ function FilaParada({
   alViajar,
   alEliminar,
   alReactivar,
+  alNoEstaba,
   alEditar,
   drag,
   arrastrable,
   isActive,
+  tieneNota,
 }: {
   parada: ParadaCompleta
   alTocar?: () => void
@@ -1348,6 +1409,11 @@ function FilaParada({
   alEliminar?: () => void
   /** Reabre una parada "no visitada" para volver a visitarla. */
   alReactivar?: () => void
+  /**
+   * Marca la parada como "No visitada" (cliente ausente) desde la fila, sin
+   * abrir el parte. Sólo en destinos abiertos y con el recorrido en curso (#7).
+   */
+  alNoEstaba?: () => void
   /** Editar los datos de un prospecto (cliente provisorio sin código aún). */
   alEditar?: () => void
   /** De react-native-draggable-flatlist: arranca el arrastre al mantener apretado. */
@@ -1356,6 +1422,8 @@ function FilaParada({
   arrastrable?: boolean
   /** Si esta fila es la que se está arrastrando ahora (la "levanta"). */
   isActive?: boolean
+  /** Si el cliente de esta parada ya tiene una nota de pedido hecha hoy (#9). */
+  tieneNota?: boolean
 }) {
   const { colores } = usarTema()
   const estilos = usarEstilos()
@@ -1428,7 +1496,7 @@ function FilaParada({
             llegar. El estado (pendiente / visitada / no visitada) ya se lee en
             el color del número y en el ✓/✗ de la derecha, así que su pastilla
             —y la de "AGREGADO"— salen, para una tarjeta más limpia. */}
-        {sinUbicar || parada.prioridad !== 'baja' ? (
+        {sinUbicar || parada.prioridad !== 'baja' || tieneNota ? (
           <View style={estilos.filaPastillas}>
             {sinUbicar ? <Pastilla texto="SIN UBICAR" color={colores.rojoAccion} /> : null}
             {parada.prioridad !== 'baja' ? (
@@ -1439,6 +1507,10 @@ function FilaParada({
                 }
               />
             ) : null}
+            {/* #9: ya hay una nota de pedido hecha hoy para este cliente. Azul
+                (como la FACTURA en la vista previa), distinto del ✓ verde de
+                "visitada": una cosa es haber pasado, otra haber vendido. */}
+            {tieneNota ? <Pastilla texto="NOTA ✓" color={colores.azul} /> : null}
           </View>
         ) : null}
       </View>
@@ -1473,11 +1545,11 @@ function FilaParada({
           >
             <Text style={estilos.cruzNoVisitada}>✗</Text>
           </Pressable>
-        ) : alViajar || alEliminar ? (
-          // Destino abierto: dos cajas directas —Viajar (ir a ESE cliente) y
-          // Eliminar—, cada una su propio Pressable para no disparar el toque de
-          // la fila (que carga la visita) ni el arrastre. Reordenar es arrastrando
-          // la fila, no un botón.
+        ) : alViajar || alNoEstaba || alEliminar ? (
+          // Destino abierto: cajas directas —Viajar (ir a ESE cliente), marcar
+          // que no estaba, y Quitar—, cada una su propio Pressable para no
+          // disparar el toque de la fila (que carga la visita) ni el arrastre.
+          // Reordenar es arrastrando la fila, no un botón.
           <View style={estilos.botonesFila}>
             {alViajar ? (
               <Pressable
@@ -1488,6 +1560,19 @@ function FilaParada({
                 style={({ pressed }) => [estilos.botonFila, pressed && estilos.asaTocada]}
               >
                 <Text style={estilos.botonFilaIcono}>🗺</Text>
+              </Pressable>
+            ) : null}
+            {/* #7: "no estaba / no atendió". La marca como No visitada en el acto
+                (con confirmación), sin tener que abrir el parte y contestar NO. */}
+            {alNoEstaba ? (
+              <Pressable
+                onPress={alNoEstaba}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`Marcar que ${parada.cliente?.razon_social ?? 'este destino'} no estaba`}
+                style={({ pressed }) => [estilos.botonFila, pressed && estilos.asaTocada]}
+              >
+                <Text style={estilos.botonFilaIcono}>🚫</Text>
               </Pressable>
             ) : null}
             {alEliminar ? (

@@ -47,6 +47,7 @@ import { PantallaMenu } from '../pantallas/Menu'
 import { PantallaRecorrido } from '../pantallas/Recorrido'
 import { PantallaMisImpresiones } from '../pantallas/MisImpresiones'
 import { PantallaRolDeVisita } from '../pantallas/RolDeVisita'
+import { PantallaVerRolDeVisita } from '../pantallas/VerRolDeVisita'
 import { PantallaStockDisponible } from '../pantallas/StockDisponible'
 import { PantallaClientes } from '../pantallas/admin/Clientes'
 import { PantallaModificaciones } from '../pantallas/admin/Modificaciones'
@@ -353,6 +354,7 @@ export function Navegacion() {
               <Pila.Screen name="MapaClientes" component={PantallaMapaClientes} />
             ) : null}
             <Pila.Screen name="RolDeVisita" component={PantallaRolDeVisita} />
+            <Pila.Screen name="VerRolDeVisita" component={PantallaVerRolDeVisita} />
             <Pila.Screen name="MisImpresiones" component={PantallaMisImpresiones} />
             <Pila.Screen name="StockDisponible" component={PantallaStockDisponible} />
             {esAdmin ? (

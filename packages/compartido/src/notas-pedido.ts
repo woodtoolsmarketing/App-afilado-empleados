@@ -463,6 +463,11 @@ export type CampoItem =
   | 'ancho_corte'
   | 'largo'
   | 'ancho'
+  /**
+   * El desarrollo de la sierra sin fin, en METROS (con decimales): el largo de
+   * la hoja desplegada. Los metros que se cobran son las hojas × este desarrollo.
+   */
+  | 'desarrollo'
   | 'largo_util'
   | 'largo_rebajado'
   | 'espesor'
@@ -538,8 +543,19 @@ export const CAMPOS_POR_HERRAMIENTA: Record<Herramienta, CampoItem[]> = {
     'diametro_interior', 'descripcion', 'cantidad_dientes', 'afilado_reparacion',
     'precio_por_diente', 'precio_total',
   ],
+  /*
+   * La sierra sin fin se afila POR METRO LINEAL: el precio del ancho (por metro)
+   * × los metros, y los metros son las hojas (cantidad) × el desarrollo de cada
+   * una. Por eso lleva CANTIDAD (hojas), ANCHO —que resuelve el código y, con él,
+   * el precio por metro— y DESARROLLO (en metros, con decimales).
+   *
+   * El PASO y el ESPESOR ya no se piden: no cambian el código —que sale del
+   * ancho— ni el precio, y exigirlos obligaba a completar dos datos que no hacían
+   * falta. Era el "faltan datos" que trababa la nota sin que el vendedor supiera
+   * qué le faltaba.
+   */
   sierra_sin_fin: [
-    'cantidad', 'ancho', 'codigos_computo', 'paso', 'descripcion', 'espesor',
+    'cantidad', 'ancho', 'codigos_computo', 'desarrollo', 'descripcion',
     'precio_total',
   ],
   /*
@@ -1610,6 +1626,13 @@ export interface FormularioItemNota {
   ancho_corte: string
   largo: string
   ancho: string
+  /**
+   * El desarrollo de la sierra sin fin, en METROS (con decimales): el largo de
+   * la hoja desplegada. Los metros que se cobran son las hojas (`cantidad`) ×
+   * este desarrollo, y el total es el precio por metro (el del ancho) × esos
+   * metros. Sólo en los renglones de SIERRA SIN FIN.
+   */
+  desarrollo: string
   largo_util: string
   espesor: string
   paso: string
@@ -1825,6 +1848,7 @@ export const ITEM_VACIO: FormularioItemNota = {
   ancho_corte: '',
   largo: '',
   ancho: '',
+  desarrollo: '',
   largo_util: '',
   espesor: '',
   paso: '',
@@ -1869,6 +1893,7 @@ const ETIQUETA_CAMPO: Record<CampoItem, string> = {
   ancho_corte: 'el ancho de corte',
   largo: 'el largo',
   ancho: 'el ancho',
+  desarrollo: 'el desarrollo (en metros)',
   largo_util: 'el largo útil',
   largo_rebajado: 'a qué largo se rebaja',
   espesor: 'el espesor',
@@ -1927,7 +1952,7 @@ function esNumeroValido(v: string): boolean {
 const CAMPOS_NUMERICOS = new Set<CampoItem>([
   'cantidad', 'diametro_exterior', 'diametro_interior', 'diametro_interior_destino',
   'diametro', 'ancho_corte',
-  'largo', 'ancho', 'largo_util', 'largo_rebajado', 'espesor', 'paso', 'cantidad_dientes',
+  'largo', 'ancho', 'desarrollo', 'largo_util', 'largo_rebajado', 'espesor', 'paso', 'cantidad_dientes',
   'precio_por_diente', 'precio_total', 'dientes_rotos_cantidad',
 ])
 
@@ -2309,6 +2334,10 @@ const ABREVIATURA_MEDIDA: Partial<Record<CampoItem, string>> = {
   diametro_exterior: 'Ø ext',
   diametro: 'Ø',
   ancho_corte: 'corte',
+  // Los dientes van en el resumen para poder controlar que el Z cargado sea el
+  // correcto sin abrir el renglón. Sólo aparece en las herramientas que lo
+  // llevan (sierra/fresa/cabezal/incisor); el mecanizado arma su propio resumen.
+  cantidad_dientes: 'Z',
   largo: 'largo',
   ancho: 'ancho',
   largo_util: 'útil',
@@ -2325,11 +2354,16 @@ const ABREVIATURA_MEDIDA: Partial<Record<CampoItem, string>> = {
 export function resumenRenglon(item: FormularioItemNota): string {
   if (esRenglonDeArticulo(item.servicio)) {
     const unidades = aNumero(item.unidades)
+    // La medida del artículo (Ø/corte/agujero/Z, o largo×ancho×esp) sale de los
+    // campos que el buscador dejó cargados al elegirlo. Antes la tarjeta sólo
+    // mostraba el código y no se podía controlar que fuera la pieza correcta.
+    const medida = resumenCaracteristicas(caracteristicasDeItem(item))
     return [
       item.servicio === 'venta' ? 'VENTA' : 'RECLAMO',
       item.herramienta ? ETIQUETA_HERRAMIENTA[item.herramienta] : null,
       item.origen_fresa ? ETIQUETA_ORIGEN_FRESA[item.origen_fresa] : null,
       item.codigo_herramienta || 'Sin código',
+      medida || null,
       unidades > 0 ? `× ${unidades}` : null,
     ]
       .filter(Boolean)
@@ -3361,6 +3395,25 @@ function medidasDelDetalle(detalle: Record<string, unknown> | null | undefined):
   if (ancho) c.ancho = ancho
   if (espesor) c.espesor = espesor
   return resumenCaracteristicas(c)
+}
+
+/**
+ * Las mismas medidas, pero leídas del renglón en edición en vez del `detalle`
+ * guardado. El buscador del catálogo deja las características del artículo en los
+ * campos del ítem (el agujero en `diametro_interior_catalogo`, para no pisar el
+ * del afilado). Sirve para mostrar la medida en la tarjeta del renglón de venta
+ * y en el preview del buscador, sin volver a parsear el texto de la lista.
+ */
+export function caracteristicasDeItem(item: FormularioItemNota): CaracteristicasArticulo {
+  const c: CaracteristicasArticulo = {}
+  if (item.diametro_exterior) c.diametro_exterior = item.diametro_exterior
+  if (item.ancho_corte) c.ancho_corte = item.ancho_corte
+  if (item.diametro_interior_catalogo) c.diametro_interior = item.diametro_interior_catalogo
+  if (item.cantidad_dientes) c.dientes = item.cantidad_dientes
+  if (item.largo) c.largo = item.largo
+  if (item.ancho) c.ancho = item.ancho
+  if (item.espesor) c.espesor = item.espesor
+  return c
 }
 
 /**
@@ -4526,6 +4579,15 @@ export function filaDeItem(i: FormularioItemNota, orden: number) {
         ancho_corte: i.ancho_corte,
         largo: i.largo,
         ancho: i.ancho,
+        // El desarrollo de la sierra sin fin, en metros. Va al detalle para que
+        // la nota reabra con el dato y la cuenta por metro se pueda rehacer.
+        desarrollo: i.desarrollo,
+        // El precio POR METRO de la sierra sin fin. No es el total (ése es hojas
+        // × desarrollo × este precio) ni el unitario que se imprime, así que no
+        // cabe en `precio_unitario`; se guarda acá —sólo en la sierra sin fin—
+        // para poder recalcular el total al reabrir la nota y cambiar las hojas
+        // o el desarrollo. El filtro de abajo lo descarta cuando viene vacío.
+        precio_por_metro: i.herramienta === 'sierra_sin_fin' ? i.precio : '',
         largo_util: i.largo_util,
         // A qué largo se rebaja. Es la mitad del trabajo —la otra es el largo
         // que tiene hoy— así que sin esto la fábrica no sabe qué hacer.
@@ -4706,7 +4768,11 @@ export function itemDeFila(fila: Record<string, unknown>): FormularioItemNota {
      * no volviera a calcular su total. Para la cuenta es inocuo: en un renglón
      * de servicio `precio` no interviene.
      */
-    precio: comoTexto(fila.precio_unitario),
+    // En la sierra sin fin `precio` es el precio POR METRO, que se guardó en el
+    // detalle (no en `precio_unitario`, que ahí va nulo): así, al reabrir, la
+    // cuenta por metro vuelve a tener su base y recalcula si cambian las hojas o
+    // el desarrollo. En el resto, sigue siendo el unitario de la lista.
+    precio: comoCadena(detalle.precio_por_metro) || comoTexto(fila.precio_unitario),
     origen_fresa: (detalle.origen_fresa as OrigenFresa | null) ?? null,
     servicio_reclamado: (detalle.servicio_reclamado as TipoServicio | null) ?? null,
     maquina: comoCadena(detalle.maquina),
@@ -4729,6 +4795,7 @@ export function itemDeFila(fila: Record<string, unknown>): FormularioItemNota {
     ancho_corte: comoCadena(detalle.ancho_corte),
     largo: comoCadena(detalle.largo),
     ancho: comoCadena(detalle.ancho),
+    desarrollo: comoCadena(detalle.desarrollo),
     largo_util: comoCadena(detalle.largo_util),
     largo_rebajado: comoCadena(detalle.largo_rebajado),
     espesor: comoCadena(detalle.espesor),

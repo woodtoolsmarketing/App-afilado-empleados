@@ -1,5 +1,6 @@
 import {
   caracteristicasDeArticulo,
+  caracteristicasDeItem,
   descripcionSugerida,
   esDescripcionSugerida,
   espaciado,
@@ -90,11 +91,11 @@ export function BuscadorArticulo({
     marcarPaso(SECCION_NOTA, abierto ? 'buscar_articulo' : 'herramienta')
   }, [abierto])
 
-  // Las características se leen del texto de la lista, no de la descripción
-  // corta: "SC nueva" no tiene adentro ningún D=, ningún Z=.
-  const elegido = item.codigo_herramienta
-    ? caracteristicasDeArticulo(item.descripcion_catalogo || item.descripcion, null)
-    : null
+  // Las características salen de los campos que el buscador dejó cargados al
+  // elegir (Ø, corte, agujero, Z, o largo×ancho×esp). Antes se re-parseaba sólo
+  // la descripción corta y, si la medida venía en la columna `medida` del
+  // catálogo (no en la descripción), no se mostraba —ésa era la Imagen 4—.
+  const elegido = item.codigo_herramienta ? caracteristicasDeItem(item) : null
 
   return (
     <View style={estilos.bloque}>

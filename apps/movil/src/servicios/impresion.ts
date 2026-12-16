@@ -804,6 +804,31 @@ export async function imprimirRolDeVisita(params?: {
 }
 
 /**
+ * El HTML del rol de visita de un día, para MIRARLO en pantalla (no imprimirlo).
+ *
+ * Es el mismo documento que sale en papel —lo arma `generarDocumentoImpresion`,
+ * igual que `imprimirRolDeVisita`—, así que el vendedor ve exactamente la
+ * planilla que va a salir, no una aproximación. La diferencia es que acá NO se
+ * pasa `escalaDeLetra`: esa compensación existe para que el PDF impreso no se
+ * agrande con la letra del sistema; en pantalla la hoja se ajusta al ancho del
+ * teléfono con un `<meta viewport>` (ver la pantalla VER ROL), así que va la
+ * maqueta tal cual.
+ *
+ * Devuelve null cuando ese día no armó recorrido, igual que
+ * `imprimirRolDeVisita`: no hay planilla que mostrar.
+ */
+export async function htmlDelRolDeVisita(fecha: string): Promise<string | null> {
+  const { data: sesionActual } = await supabase.auth.getSession()
+  const vendedorId = sesionActual.session?.user.id
+  if (!vendedorId) throw new Error('No hay sesión')
+
+  const rolDeVisita = await rolDeVisitaDe(vendedorId, fecha)
+  if (!rolDeVisita) return null
+
+  return generarDocumentoImpresion([], { rolDeVisita })
+}
+
+/**
  * Imprime la rendición de cobranzas de un día, sola, directo a la impresora de
  * la oficina (mismo camino que todo el resto: `entregarDocumento`).
  *

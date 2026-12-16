@@ -99,6 +99,12 @@ export type ParametrosApp = {
    * estado vacío, igual que cuando se entra a mirar.
    */
   RolDeVisita: { imprimirAlEntrar?: number } | undefined
+  /**
+   * Ver el rol de visita en pantalla (el HTML real que se imprime, en un
+   * WebView), sin mandarlo a imprimir. "IMPRIMIR ROL DE VISITA" es otra entrada
+   * del menú y queda como está; ésta es sólo para mirarlo.
+   */
+  VerRolDeVisita: undefined
   /** Lo que el vendedor mandó a imprimir a la oficina, con su posición en la cola. */
   MisImpresiones: undefined
   /**

@@ -95,6 +95,7 @@ import {
   type CodigoAfiladoMecha,
   type CodigoCuchilla,
   type CodigoMecanizado,
+  codigosQueCubrenLaMedida,
   resolverCodigoDeItem,
   type CodigoComputo,
   type ModeloMecha,
@@ -132,6 +133,7 @@ const ETIQUETAS: Record<CampoItem, string> = {
   ancho_corte: 'ANCHO DE CORTE (mm)',
   largo: 'LARGO (mm)',
   ancho: 'ANCHO (mm)',
+  desarrollo: 'DESARROLLO (m)',
   largo_util: 'LARGO ÚTIL (mm)',
   largo_rebajado: '¿A QUÉ LARGO SE REBAJA? (mm)',
   espesor: 'ESPESOR (mm)',
@@ -215,6 +217,9 @@ function promoverCodigoSierra(
 const MEDIDAS = new Set<CampoItem>([
   'diametro_exterior', 'diametro', 'ancho_corte', 'largo', 'ancho',
   'largo_util', 'espesor', 'paso', 'diametro_interior_destino',
+  // El desarrollo va en metros con decimales ("4,55"): se escribe con coma como
+  // cualquier medida, aunque no sean milímetros.
+  'desarrollo',
 ])
 
 /**
@@ -234,6 +239,27 @@ const CAMPOS_CASCADA: CampoItem[] = [
 ]
 
 const CASCADA_VACIA: CascadaMedidas = { total: 0, opciones: {}, articulos: [] }
+
+/**
+ * La cuenta de la sierra sin fin, para mostrar debajo del DESARROLLO:
+ *   "2 hojas × 4,55 m = 9,1 m → $ 103.740"
+ * Los metros son las hojas × el desarrollo de cada una, y el total es el precio
+ * por metro × esos metros. El "→ $…" aparece sólo cuando hay precio por metro
+ * (un código a cotizar todavía no lo tiene). Sin desarrollo cargado, un
+ * recordatorio de que va en metros —no en milímetros como las otras medidas—.
+ */
+function cuentaSierraSinFin(it: FormularioItemNota): string {
+  const hojas = Math.max(1, aNumero(it.cantidad) || 1)
+  const metrosHoja = aNumero(it.desarrollo)
+  if (metrosHoja <= 0) return 'En metros, con decimales (ej. 4,55)'
+  const enMetros = (n: number) => `${String(n).replace('.', ',')} m`
+  const metros = Math.round(hojas * metrosHoja * 100) / 100
+  const base =
+    hojas > 1 ? `${hojas} hojas × ${enMetros(metrosHoja)} = ${enMetros(metros)}` : enMetros(metros)
+  const porMetro = aNumero(it.precio)
+  if (porMetro <= 0) return base
+  return `${base} → ${formatearPesos(Math.round(porMetro * metros * 100) / 100)}`
+}
 
 /**
  * El rótulo de "cantidad de dientes" cambia según el servicio. Corto —sin el
@@ -337,6 +363,10 @@ export function PasoRenglon({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteId, item.codigos_computo.join(',')])
   const [codigos, setCodigos] = useState<CodigoComputo[]>([])
+  // Los códigos que CUBREN la medida sin filtrar por servicio: contra esta lista
+  // —y no contra `codigos`, filtrada por el servicio del renglón— se mide si el
+  // código elegido quedó fuera de rango (ver `codigoDesactualizado`).
+  const [codigosCubren, setCodigosCubren] = useState<CodigoComputo[]>([])
   const [buscando, setBuscando] = useState(false)
   const [sinCodigo, setSinCodigo] = useState(false)
   /** Qué medidas siguen siendo posibles según lo que ya se completó. */
@@ -456,14 +486,20 @@ export function PasoRenglon({
   }
 
   /**
-   * El código elegido ya no está entre los que cubren la medida. Pasa al
-   * volver a un renglón cargado y corregirle el ancho: la elección manual no
-   * se pisa sola, pero quedarse callados dejaría un precio que no corresponde.
+   * El código elegido ya no está entre los que CUBREN la medida. Pasa al volver
+   * a un renglón cargado y corregirle el ancho: la elección manual no se pisa
+   * sola, pero quedarse callados dejaría un precio que no corresponde.
+   *
+   * Se mide contra `codigosCubren` (sin filtrar por servicio) y NO contra la
+   * lista propuesta `codigos` (filtrada por el servicio del renglón): un código
+   * de otro tipo de trabajo —p.ej. 6001 REP.PARCIAL en una sierra que vino a
+   * afilar— igual cubre un ancho de 3,2 ∈ [3,4], y medirlo contra la lista
+   * filtrada hacía saltar este cartel en falso.
    */
   const codigoDesactualizado =
-    codigos.length > 0 &&
+    codigosCubren.length > 0 &&
     item.codigos_computo.length > 0 &&
-    !item.codigos_computo.some((c) => codigos.some((x) => x.codigo === c))
+    !item.codigos_computo.some((c) => codigosCubren.some((x) => x.codigo === c))
 
   // Con una sola herramienta posible (hermanado → incisores, rebaje →
   // cuchillas) se elige sola: no hay nada que decidir.
@@ -651,8 +687,14 @@ export function PasoRenglon({
       setBuscando(true)
       setSinCodigo(false)
       try {
-        const hallados = await resolverCodigoDeItem(item)
+        // En paralelo: los que propone el servicio (filtrados) y los que CUBREN
+        // la medida sea cual sea el servicio (para el aviso de abajo).
+        const [hallados, cubren] = await Promise.all([
+          resolverCodigoDeItem(item),
+          codigosQueCubrenLaMedida(item),
+        ])
         if (!vigente) return
+        setCodigosCubren(cubren ?? [])
         if (hallados === null) {
           setCodigos([])
           return
@@ -696,34 +738,40 @@ export function PasoRenglon({
         const acordadoDeEsteCodigo =
           precioAcordado && precioAcordado.codigo === mejor.codigo ? precioAcordado.precio : null
 
-        // El importe va al campo que la herramienta usa de verdad. Las que se
-        // cobran por diente (sierra, fresa, cabezal, incisor) lo llevan en
-        // PRECIO POR DIENTE; la sierra sin fin NO tiene ese campo —se cobra por
-        // unidad— así que su importe (× cantidad) va a PRECIO TOTAL. Sin esto se
-        // le escribía precio_por_diente (un campo que ni se muestra) y PRECIO
-        // TOTAL quedaba vacío en pantalla. Mismo criterio que aplicarMedidaSugerida.
-        // Un código a cotizar no trae importe: el campo queda para que lo ponga
-        // el vendedor, en vez de heredar el precio de otro código.
+        // El importe va al campo que la herramienta usa de verdad:
+        //  · por diente (sierra, fresa, cabezal, incisor) → PRECIO POR DIENTE.
+        //  · sierra sin fin → PRECIO, que acá es el precio POR METRO. Es la base
+        //    de la cuenta por metro (hojas × desarrollo × este precio) que arma
+        //    el efecto de "precio total de la sierra sin fin" más abajo. El
+        //    PRECIO TOTAL no se escribe acá: si lo hiciéramos, resolver el ancho
+        //    pisaría un total ya calculado con un desarrollo que el vendedor
+        //    todavía no cargó.
+        //  · cualquier otra que cobre por total → PRECIO TOTAL (× cantidad).
+        // Un código a cotizar no trae importe: el campo queda vacío para que lo
+        // ponga el vendedor, en vez de heredar el precio de otro código.
         const porDiente = campos.includes('precio_por_diente')
+        const esSSF = item.herramienta === 'sierra_sin_fin'
         const unidadesCodigo = Math.max(1, aNumero(item.cantidad) || 1)
-        const campoPrecio: Partial<FormularioItemNota> = mejor.a_cotizar
-          ? porDiente
-            ? { precio_por_diente: '' }
-            : { precio_total: '' }
-          : porDiente
-            ? acordadoDeEsteCodigo !== null
-              ? { precio_por_diente: String(acordadoDeEsteCodigo) }
-              : mejor.precio_pesos !== null
-                ? { precio_por_diente: String(mejor.precio_pesos) }
-                : {}
-            : mejor.precio_pesos !== null
-              ? {
-                  precio_total: String(
-                    Math.round(Number(mejor.precio_pesos) * unidadesCodigo * 100) / 100,
-                  ).replace('.', ','),
-                  moneda: 'ARS' as const,
-                }
-              : {}
+        let campoPrecio: Partial<FormularioItemNota> = {}
+        if (mejor.a_cotizar) {
+          if (porDiente) campoPrecio = { precio_por_diente: '' }
+          else if (esSSF) campoPrecio = { precio: '' }
+          else campoPrecio = { precio_total: '' }
+        } else if (porDiente) {
+          const precioPorDiente = acordadoDeEsteCodigo ?? mejor.precio_pesos
+          if (precioPorDiente !== null) campoPrecio = { precio_por_diente: String(precioPorDiente) }
+        } else if (esSSF) {
+          if (mejor.precio_pesos !== null) {
+            campoPrecio = { precio: String(mejor.precio_pesos), moneda: 'ARS' }
+          }
+        } else if (mejor.precio_pesos !== null) {
+          campoPrecio = {
+            precio_total: String(
+              Math.round(Number(mejor.precio_pesos) * unidadesCodigo * 100) / 100,
+            ).replace('.', ','),
+            moneda: 'ARS',
+          }
+        }
 
         alCambiar({
           codigos_computo: [mejor.codigo],
@@ -779,6 +827,52 @@ export function PasoRenglon({
     item.rascadores,
     item.precio_rascador_unitario,
   ])
+
+  // ── Precio total de la sierra sin fin ──────────────────────────────────────
+  //
+  // Se cobra POR METRO LINEAL: el precio del ancho (por metro, que el buscador
+  // de código dejó en `precio` al resolver el ancho) × los metros, y los metros
+  // son las hojas (`cantidad`) × el desarrollo de cada una (`desarrollo`, en
+  // metros, que tipea el vendedor). El PRECIO TOTAL es, entonces, un resultado
+  // —como en las que se cobran por diente— y se escribe acá.
+  //
+  // A precio de LISTA, igual que los otros totales: este campo es ENTRADA del
+  // paquete compartido (`precioTotalDirecto`), así que un total ya descontado se
+  // volvería a descontar en la vuelta siguiente.
+  const cotizadoSSFAlMontar = useRef({
+    precio: item.precio,
+    cantidad: item.cantidad,
+    desarrollo: item.desarrollo,
+  })
+  useEffect(() => {
+    if (item.herramienta !== 'sierra_sin_fin') return
+    const porMetro = aNumero(item.precio)
+    const hojas = Math.max(1, aNumero(item.cantidad) || 1)
+    const metros = aNumero(item.desarrollo)
+    const total =
+      porMetro > 0 && metros > 0 ? Math.round(porMetro * hojas * metros * 100) / 100 : 0
+
+    // No se pisa un total tipeado a mano (o el que ya traía la nota) al remontar:
+    // sólo se (re)escribe si cambió lo que lo determina —precio por metro, hojas
+    // o desarrollo— respecto de lo que había al abrir el renglón, o si está vacío.
+    const cambio =
+      item.precio !== cotizadoSSFAlMontar.current.precio ||
+      item.cantidad !== cotizadoSSFAlMontar.current.cantidad ||
+      item.desarrollo !== cotizadoSSFAlMontar.current.desarrollo
+    cotizadoSSFAlMontar.current = {
+      precio: item.precio,
+      cantidad: item.cantidad,
+      desarrollo: item.desarrollo,
+    }
+    if (
+      total > 0 &&
+      (cambio || !item.precio_total.trim()) &&
+      Math.abs(total - aNumero(item.precio_total)) > 0.005
+    ) {
+      alCambiar({ precio_total: String(total).replace('.', ','), moneda: 'ARS' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.herramienta, item.precio, item.cantidad, item.desarrollo])
 
   // ── El código de cómputo del afilado de los rascadores ───────────────────
   //
@@ -1099,12 +1193,27 @@ export function PasoRenglon({
     // En el resto la herramienta ya está dicha justo arriba, así que alcanza
     // "CANTIDAD" a secas: entra en una línea en el medio renglón.
     if (campo === 'cantidad') {
-      return comoCuchilla ? `CANTIDAD DE ${SINGULAR_HERRAMIENTA.cuchilla}` : 'CANTIDAD'
+      if (comoCuchilla) return `CANTIDAD DE ${SINGULAR_HERRAMIENTA.cuchilla}`
+      // En la sierra sin fin la cantidad son las HOJAS de esa máquina.
+      if (item.herramienta === 'sierra_sin_fin') return 'CANTIDAD DE HOJAS'
+      // En el resto, nombrar la herramienta ("CANTIDAD DE SIERRAS/FRESAS/…"):
+      // es el pedido de la Imagen 1. SINGULAR_HERRAMIENTA usa plurales cortos,
+      // así que entra en el tercio de fila sin partirse.
+      const nombre = item.herramienta ? SINGULAR_HERRAMIENTA[item.herramienta] : null
+      return nombre ? `CANTIDAD DE ${nombre}` : 'CANTIDAD'
     }
     return ETIQUETAS[campo]
   }
 
-  function campoNumerico(campo: CampoItem, etiqueta: string, ancho?: 'tercio' | 'mitad') {
+  function campoNumerico(
+    campo: CampoItem,
+    etiqueta: string,
+    ancho?: 'tercio' | 'mitad',
+    // Un texto de ayuda propio, para el campo que no se explica con
+    // `formatearMedida`/`formatearPesos`: el DESARROLLO de la sierra sin fin va
+    // en metros y además muestra la cuenta (hojas × desarrollo → total).
+    ayudaManual?: string,
+  ) {
     const valor = (item as unknown as Record<string, string>)[campo] ?? ''
     const esPrecio = campo === 'precio_por_diente' || campo === 'precio_total'
     const esMedida = MEDIDAS.has(campo)
@@ -1214,13 +1323,14 @@ export function PasoRenglon({
         error={errores[campo]}
         contenedorStyle={ancho === 'tercio' ? estilos.tercio : ancho === 'mitad' ? estilos.mitad : undefined}
         ayuda={
-          esTotalCalculado
+          ayudaManual ??
+          (esTotalCalculado
             ? `${cuentaDelRenglon(item)} · Para cambiarlo, tocá PRECIO POR DIENTE.`
             : esPrecio && aNumero(valor) > 0
               ? formatearPesos(aNumero(valor))
               : esMedida && aNumero(valor) > 0
                 ? formatearMedida(valor)
-                : undefined
+                : undefined)
         }
       />
     )
@@ -2292,6 +2402,14 @@ export function PasoRenglon({
             </View>
           )
         }
+
+          // El DESARROLLO de la sierra sin fin va en metros (no en milímetros
+          // como el resto de las medidas) y debajo muestra la cuenta de la hoja:
+          // hojas × desarrollo = metros → total. Por eso lleva su propia ayuda,
+          // en vez de la de `formatearMedida`, que diría "mm".
+          if (campo === 'desarrollo') {
+            return campoNumerico(campo, rotulo(campo), 'tercio', cuentaSierraSinFin(item))
+          }
 
           // El resto son medidas y precios numéricos. El ancho real lo pone la
           // columna del par (o la fila entera si va solo); el flex de acá adentro

@@ -53,6 +53,22 @@ export function PantallaVistaPreviaNota({ navigation, route }: PropsPantalla<'Vi
     else navigation.goBack()
   }
 
+  /**
+   * Salir SIN imprimir.
+   *
+   * La nota ya quedó guardada —es una nota pendiente—, así que irse no pierde
+   * nada: queda en la lista para imprimir cuando se quiera. Hasta ahora las dos
+   * únicas salidas eran IMPRIMIR o "volver y corregir" (que reabre el editor):
+   * no había forma de simplemente terminar sin papel, y el vendedor se sentía
+   * obligado a imprimir en el momento. Desde una visita vuelve a la visita (con
+   * lo cargado en stand by); si no, a la lista de notas pendientes —no `goBack`,
+   * que lo dejaba de nuevo adentro del editor—.
+   */
+  function salirSinImprimir() {
+    if (paradaId) navigation.popTo('DestinoVisitado', { paradaId })
+    else navigation.navigate('NotasPendientes')
+  }
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['vista-previa', notaIds],
     queryFn: async () => {
@@ -147,6 +163,9 @@ export function PantallaVistaPreviaNota({ navigation, route }: PropsPantalla<'Vi
               cargando={imprimir.isPending}
             />
             <BotonSecundario titulo="Volver y corregir" alTocar={() => navigation.goBack()} />
+            {/* No obligar a imprimir en el momento: la nota ya está guardada
+                (pendiente), así que esta salida la deja para imprimir después. */}
+            <BotonSecundario titulo="Salir sin imprimir" alTocar={salirSinImprimir} />
           </>
         )}
       </Panel>

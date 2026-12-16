@@ -748,6 +748,30 @@ export async function resolverCodigoDeItem(
   return medidasDisponibles(item.herramienta, servicio)
 }
 
+/**
+ * Los códigos cuyo RANGO cubre la medida del renglón, SIN filtrar por el tipo
+ * de servicio.
+ *
+ * El aviso "el código no cubre la medida" se mide contra esto, no contra la
+ * lista propuesta (que SÍ está filtrada por el servicio del renglón): un código
+ * de otro tipo de trabajo —p.ej. 6001 REP.PARCIAL (servicio 'reparación') en una
+ * sierra que vino a AFILAR— igual cubre un ancho de 3,2 ∈ [3,4]. Medirlo contra
+ * la lista filtrada hacía saltar el cartel en falso. A diferencia de
+ * `resolverCodigoDeItem`, acá no se agregan los de precio fijo del rectificado
+ * ni el respaldo de `medidasDisponibles`: sólo interesa si algún rango cubre.
+ */
+export async function codigosQueCubrenLaMedida(
+  item: FormularioItemNota,
+): Promise<CodigoComputo[] | null> {
+  if (!item.herramienta) return null
+  const campo = MEDIDA_PARA_CODIGO[item.herramienta]
+  if (!campo) return null
+  const medida = aNumero((item as unknown as Record<string, string>)[campo] ?? '')
+  if (!medida) return null
+  const dimension = item.herramienta === 'mecha' ? 'diametro' : 'ancho_corte'
+  return buscarCodigoComputo({ herramienta: item.herramienta, medida, dimension })
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Alta de la nota
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1496,6 +1520,45 @@ export async function resumenDeNotasDeLaParada(paradaId: string): Promise<string
   const filas = (data ?? []) as Array<{ items: RenglonParaResumen[] | null }>
   const renglones = filas.flatMap((n) => n.items ?? [])
   return resumenDeRenglonesDeVisita(renglones)
+}
+
+/** Las paradas/clientes con una nota de pedido hecha hoy (para el tilde del rol). */
+export interface ParadasConNota {
+  /** parada_id de las notas que lo tienen (lo nuevo). */
+  paradaIds: string[]
+  /** cliente_id de las notas, para las que quedaron sin parada_id. */
+  clienteIds: string[]
+}
+
+/**
+ * Qué paradas y clientes tienen una nota de pedido HECHA HOY, para el tilde
+ * "NOTA ✓" del recorrido (#9).
+ *
+ * Se devuelve por las DOS llaves porque la nota se ata a la parada de dos
+ * formas: por `parada_id` (lo nuevo) y, en las que quedaron sin él —el trigger
+ * que lo rellenaba se sacó el 27/11—, por `cliente_id`. La lista cruza cada
+ * parada por cualquiera de las dos. Sólo las de HOY (ventana del día local,
+ * igual que el resumen del rol) y sin las anuladas. Se filtra por `vendedor_id`
+ * además de la RLS: la pantalla es siempre del vendedor logueado.
+ */
+export async function paradasConNotaDeHoy(vendedorId: string): Promise<ParadasConNota> {
+  const hoy = new Date()
+  const desde = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())
+  const hasta = new Date(desde)
+  hasta.setDate(hasta.getDate() + 1)
+  const { data, error } = await supabase
+    .from('notas_pedido')
+    .select('parada_id, cliente_id')
+    .eq('vendedor_id', vendedorId)
+    .neq('estado', 'anulada')
+    .gte('creado_en', desde.toISOString())
+    .lt('creado_en', hasta.toISOString())
+  if (error) throw error
+  const filas = (data ?? []) as Array<{ parada_id: string | null; cliente_id: string | null }>
+  return {
+    paradaIds: [...new Set(filas.map((f) => f.parada_id).filter(Boolean))] as string[],
+    clienteIds: [...new Set(filas.map((f) => f.cliente_id).filter(Boolean))] as string[],
+  }
 }
 
 /** Un precio acordado con el cliente, que pisa el de la lista. */

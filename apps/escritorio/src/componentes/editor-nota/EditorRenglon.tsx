@@ -116,6 +116,7 @@ const ETIQUETAS: Record<CampoItem, string> = {
   ancho_corte: 'ANCHO DE CORTE (mm)',
   largo: 'LARGO (mm)',
   ancho: 'ANCHO (mm)',
+  desarrollo: 'DESARROLLO (m)',
   largo_util: 'LARGO ÚTIL (mm)',
   largo_rebajado: '¿A QUÉ LARGO SE REBAJA? (mm)',
   espesor: 'ESPESOR (mm)',
@@ -174,7 +175,7 @@ function promoverCodigoSierra(
 
 const MEDIDAS = new Set<CampoItem>([
   'diametro_exterior', 'diametro', 'ancho_corte', 'largo', 'ancho',
-  'largo_util', 'espesor', 'paso', 'diametro_interior_destino',
+  'largo_util', 'espesor', 'paso', 'diametro_interior_destino', 'desarrollo',
 ])
 
 const CAMPOS_CASCADA: CampoItem[] = [

@@ -240,13 +240,6 @@ Deno.serve(async (req) => {
       })
     }
 
-    if (pendientes.length > MAX_INTERMEDIOS + 1) {
-      throw new RespuestaError(
-        `El recorrido tiene ${pendientes.length} destinos y Google optimiza hasta ${MAX_INTERMEDIOS + 1} por vez. Dividí la jornada.`,
-        422,
-      )
-    }
-
     // ── 1. Las de prioridad alta se clavan adelante ──────────────────────────
     const altas = pendientes.filter((p) => p.prioridad === 'alta')
     const resto = pendientes.filter((p) => p.prioridad !== 'alta')
@@ -259,61 +252,41 @@ Deno.serve(async (req) => {
     if (resto.length === 0) {
       ordenFinal = altas
     } else {
-      // El punto de partida de la optimización del resto es la última parada
-      // de prioridad alta; si no hay ninguna, la ubicación del vendedor.
-      const ultimaAlta = altas.at(-1)
-      const desde = ultimaAlta?.direcciones ?? puntoOrigen
+      // El resto lo ordena Google por tiempo real de manejo. Google acepta hasta
+      // MAX_INTERMEDIOS intermedios por llamada; cuando el resto es más largo se
+      // parte en tramos de hasta MAX_INTERMEDIOS + 1 paradas y se encadenan: cada
+      // tramo arranca donde terminó el anterior. No es el óptimo global —Google
+      // ve un tramo por vez— pero las paradas ya vienen ordenadas por cercanía
+      // (el `orden` que calculó PostGIS), así que los tramos quedan contiguos y
+      // la costura cae natural. Con MAX_INTERMEDIOS + 1 o menos es una sola
+      // llamada, idéntica a como era antes del tope.
+      //
+      // El punto de partida es la última parada de prioridad alta; si no hay
+      // ninguna, la ubicación del vendedor.
+      let desde = altas.at(-1)?.direcciones ?? puntoOrigen
+      const restoOrdenadoCrudo: ParadaPendiente[] = []
+      const puntosRuta: Array<{ lat: number; lng: number }> = []
 
-      const cuerpo = {
-        origin: punto(desde),
-        destination: punto(resto.at(-1)!.direcciones!),
-        intermediates: resto.slice(0, -1).map((p) => punto(p.direcciones!)),
-        travelMode: 'DRIVE',
-        // TRAFFIC_AWARE_OPTIMAL es incompatible con optimizeWaypointOrder.
-        routingPreference: 'TRAFFIC_AWARE',
-        optimizeWaypointOrder: resto.length > 2,
-        languageCode: 'es-419',
-        regionCode: 'AR',
-        units: 'METRIC',
+      for (const tramo of partirEnTramos(resto, MAX_INTERMEDIOS + 1)) {
+        const leg = await optimizarTramo(desde, tramo, clave)
+        restoOrdenadoCrudo.push(...leg.orden)
+        distanciaTotal += leg.distancia
+        duracionTotal += leg.duracion
+        // La costura: el primer punto de un tramo es el último del anterior (su
+        // `desde`), así que se saltea para no dibujarlo —ni contarlo— dos veces.
+        puntosRuta.push(...(puntosRuta.length > 0 ? leg.puntos.slice(1) : leg.puntos))
+        // El próximo tramo arranca donde terminó éste (el destino que le pasamos,
+        // que Google deja fijo): la parada de cierre, en orden de cercanía.
+        desde = leg.orden.at(-1)!.direcciones!
       }
-
-      const respuesta = await fetch(RUTAS_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': clave,
-          'X-Goog-FieldMask': FIELD_MASK,
-        },
-        body: JSON.stringify(cuerpo),
-      })
-
-      if (!respuesta.ok) {
-        const detalle = await respuesta.text()
-        console.error('[optimizar-ruta] Routes API', respuesta.status, detalle)
-        throw new RespuestaError(
-          'Google no pudo calcular la ruta. El recorrido queda ordenado por cercanía.',
-          502,
-        )
-      }
-
-      const datos = await respuesta.json()
-      const ruta = datos.routes?.[0]
-      if (!ruta) throw new RespuestaError('Google no devolvió ninguna ruta', 502)
-
-      const indices: number[] = ruta.optimizedIntermediateWaypointIndex ??
-        resto.slice(0, -1).map((_, i) => i)
-
-      const intermedios = indices.map((i) => resto[i])
-      let restoOrdenado = [...intermedios, resto.at(-1)!]
 
       // ── 3. Las medias se adelantan al offset configurado ───────────────────
-      restoOrdenado = adelantarMedias(restoOrdenado, await offsetMedia(admin))
+      // Una sola vez, sobre todo el resto ya encadenado: la regla corre cada
+      // MEDIA a la posición `offset` del resto, no de cada tramo por separado.
+      const restoOrdenado = adelantarMedias(restoOrdenadoCrudo, await offsetMedia(admin))
 
       ordenFinal = [...altas, ...restoOrdenado]
-
-      distanciaTotal = ruta.distanceMeters ?? 0
-      duracionTotal = Number(String(ruta.duration ?? '0s').replace('s', ''))
-      polilinea = ruta.polyline?.encodedPolyline ?? null
+      polilinea = puntosRuta.length > 0 ? codificarPolilinea(puntosRuta) : null
     }
 
     /**
@@ -378,6 +351,146 @@ Deno.serve(async (req) => {
 
 function punto(p: { lat: number; lng: number }) {
   return { location: { latLng: { latitude: p.lat, longitude: p.lng } } }
+}
+
+/** Parte una lista en tramos de a lo sumo `tam` elementos, conservando el orden. */
+function partirEnTramos<T>(lista: T[], tam: number): T[][] {
+  return Array.from({ length: Math.ceil(lista.length / tam) }, (_, i) =>
+    lista.slice(i * tam, i * tam + tam),
+  )
+}
+
+interface TramoOptimizado {
+  orden: ParadaPendiente[]
+  distancia: number
+  duracion: number
+  /** Los puntos de la polilínea ya decodificados, para coser los tramos. */
+  puntos: Array<{ lat: number; lng: number }>
+}
+
+/**
+ * Optimiza UN tramo con Google: lo ordena por tiempo real de manejo arrancando
+ * desde `desde` y terminando en la última parada del tramo (que Google deja
+ * fija), y devuelve también la distancia, la duración y los puntos del trazado.
+ */
+async function optimizarTramo(
+  desde: { lat: number; lng: number },
+  tramo: ParadaPendiente[],
+  clave: string,
+): Promise<TramoOptimizado> {
+  const cuerpo = {
+    origin: punto(desde),
+    destination: punto(tramo.at(-1)!.direcciones!),
+    intermediates: tramo.slice(0, -1).map((p) => punto(p.direcciones!)),
+    travelMode: 'DRIVE',
+    // TRAFFIC_AWARE_OPTIMAL es incompatible con optimizeWaypointOrder.
+    routingPreference: 'TRAFFIC_AWARE',
+    optimizeWaypointOrder: tramo.length > 2,
+    languageCode: 'es-419',
+    regionCode: 'AR',
+    units: 'METRIC',
+  }
+
+  const respuesta = await fetch(RUTAS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': clave,
+      'X-Goog-FieldMask': FIELD_MASK,
+    },
+    body: JSON.stringify(cuerpo),
+  })
+
+  if (!respuesta.ok) {
+    const detalle = await respuesta.text()
+    console.error('[optimizar-ruta] Routes API', respuesta.status, detalle)
+    throw new RespuestaError(
+      'Google no pudo calcular la ruta. El recorrido queda ordenado por cercanía.',
+      502,
+    )
+  }
+
+  const datos = await respuesta.json()
+  const ruta = datos.routes?.[0]
+  if (!ruta) throw new RespuestaError('Google no devolvió ninguna ruta', 502)
+
+  // Sin optimización (tramo de 1 ó 2) Google no manda el índice: se cae al orden
+  // en que se enviaron los intermedios, que ya es el de cercanía.
+  const indices: number[] =
+    ruta.optimizedIntermediateWaypointIndex ?? tramo.slice(0, -1).map((_, i) => i)
+
+  const encoded = ruta.polyline?.encodedPolyline
+  return {
+    orden: [...indices.map((i) => tramo[i]), tramo.at(-1)!],
+    distancia: ruta.distanceMeters ?? 0,
+    duracion: Number(String(ruta.duration ?? '0s').replace('s', '')),
+    puntos: encoded ? decodificarPolilinea(encoded) : [],
+  }
+}
+
+/**
+ * Encoded Polyline Algorithm Format de Google, las dos mitades.
+ *
+ * `decodificarPolilinea` es la inversa exacta de la del móvil
+ * (`servicios/mapas.ts`); `codificarPolilinea` vuelve a armar una sola línea con
+ * los puntos de todos los tramos cosidos. El redondeo a 1e5 es el del formato:
+ * el ida y vuelta conserva la precisión de ~1 metro con que trabaja Google.
+ */
+function decodificarPolilinea(codificada: string): Array<{ lat: number; lng: number }> {
+  const puntos: Array<{ lat: number; lng: number }> = []
+  let indice = 0
+  let lat = 0
+  let lng = 0
+
+  while (indice < codificada.length) {
+    let resultado = 0
+    let desplazamiento = 0
+    let byte: number
+    do {
+      byte = codificada.charCodeAt(indice++) - 63
+      resultado |= (byte & 0x1f) << desplazamiento
+      desplazamiento += 5
+    } while (byte >= 0x20)
+    lat += resultado & 1 ? ~(resultado >> 1) : resultado >> 1
+
+    resultado = 0
+    desplazamiento = 0
+    do {
+      byte = codificada.charCodeAt(indice++) - 63
+      resultado |= (byte & 0x1f) << desplazamiento
+      desplazamiento += 5
+    } while (byte >= 0x20)
+    lng += resultado & 1 ? ~(resultado >> 1) : resultado >> 1
+
+    puntos.push({ lat: lat / 1e5, lng: lng / 1e5 })
+  }
+
+  return puntos
+}
+
+function codificarPolilinea(puntos: Array<{ lat: number; lng: number }>): string {
+  let latPrevia = 0
+  let lngPrevia = 0
+  let salida = ''
+  for (const p of puntos) {
+    const lat = Math.round(p.lat * 1e5)
+    const lng = Math.round(p.lng * 1e5)
+    salida += codificarDelta(lat - latPrevia) + codificarDelta(lng - lngPrevia)
+    latPrevia = lat
+    lngPrevia = lng
+  }
+  return salida
+}
+
+/** Un delta entero (lat o lng × 1e5) al tramo de caracteres del formato. */
+function codificarDelta(delta: number): string {
+  let valor = delta < 0 ? ~(delta << 1) : delta << 1
+  let salida = ''
+  while (valor >= 0x20) {
+    salida += String.fromCharCode((0x20 | (valor & 0x1f)) + 63)
+    valor >>= 5
+  }
+  return salida + String.fromCharCode(valor + 63)
 }
 
 /**
