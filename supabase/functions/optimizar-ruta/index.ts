@@ -416,8 +416,14 @@ async function optimizarTramo(
 
   // Sin optimización (tramo de 1 ó 2) Google no manda el índice: se cae al orden
   // en que se enviaron los intermedios, que ya es el de cercanía.
-  const indices: number[] =
+  //
+  // Blindaje (venía en producción, v13): un índice fuera de rango que devolviera
+  // Google dejaría un `undefined` en `orden` y haría crashear a `adelantarMedias`
+  // antes del dedup/backfill. Los intermedios válidos son 0..tramo.length-2; lo
+  // que el filtro descarte lo reincorpora ese backfill, porque `resto ⊆ pendientes`.
+  const indices: number[] = (
     ruta.optimizedIntermediateWaypointIndex ?? tramo.slice(0, -1).map((_, i) => i)
+  ).filter((i: number) => Number.isInteger(i) && i >= 0 && i < tramo.length - 1)
 
   const encoded = ruta.polyline?.encodedPolyline
   return {
