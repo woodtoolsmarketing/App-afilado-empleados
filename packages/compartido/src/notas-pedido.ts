@@ -2907,19 +2907,19 @@ export function lineasDeComputo(d: DatosComputo): LineaComputo[] {
 
   const dientesTotales = d.dientesPorHerramienta * unidades
   const rotos = Math.min(Math.max(0, d.dientesRotos), dientesTotales)
-  const aAfilar = dientesTotales - rotos
-
   /**
-   * La línea principal se cobra por los dientes SANOS.
+   * La línea principal cuenta TODOS los dientes.
    *
-   * Un diente roto no se afila ni se rectifica: se repara, y eso es la segunda
-   * línea, con su propio código y su propio precio. Cobrarlo en las dos sería
-   * cobrar dos veces el mismo diente.
+   * Un diente roto se afila (o se rectifica) igual que los demás: no baja la
+   * cantidad. Si además se repara, esa reparación va en su propia línea —otro
+   * código, otro precio— pero no descuenta del afilado. Lo de los dientes rotos
+   * queda anotado en la descripción del renglón (ver `notaImprimibleDesdeFila`),
+   * como dato para el taller, no en la cuenta.
    *
-   * Una sierra de 96 con 6 rotos se afila por 90. Si además piden repararlos,
-   * esos 90 pasan a rectificado y los 6 van aparte.
+   * (Antes se descontaban: 3 sierras de 108 dientes con 2 rotos daban 322; ahora
+   * la casa factura las 324 y anota los rotos aparte.)
    */
-  const cobrados = aAfilar
+  const cobrados = dientesTotales
 
   const lineas: LineaComputo[] = [
     {
@@ -3161,14 +3161,6 @@ export function totalDelRenglonEnPesos(item: FormularioItemNota, tipoCambio: num
 /** ¿Hay algún renglón cotizado en dólares? */
 export function tieneRenglonesEnDolares(items: FormularioItemNota[]): boolean {
   return items.some((i) => lineasDelRenglon(i).some((l) => l.moneda === 'USD'))
-}
-
-/** Dientes que quedan para afilar, ya descontados los rotos. */
-export function dientesAAfilar(item: FormularioItemNota): number {
-  const unidades = Math.max(1, aNumero(item.cantidad) || 1)
-  const totales = aNumero(item.cantidad_dientes) * unidades
-  const rotos = item.dientes_rotos ? aNumero(item.dientes_rotos_cantidad) : 0
-  return Math.max(0, totales - Math.min(rotos, totales))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

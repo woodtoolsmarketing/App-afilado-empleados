@@ -1538,9 +1538,9 @@ export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImpr
     /**
      * Reparar los dientes agrega una línea, no cambia la principal.
      *
-     * La principal cobra los dientes sanos —los rotos no se afilan— y la
-     * reparación va aparte con su código. Es el mismo criterio para todas las
-     * notas, así que una nota vieja se vuelve a imprimir igual que como salió.
+     * La principal cobra TODOS los dientes —los rotos se afilan igual, sólo
+     * quedan anotados en la descripción— y la reparación, si se pidió, va
+     * aparte con su propio código.
      */
     repararDientes: i.detalle?.reparar_dientes === true,
     // Los rascadores son por herramienta, igual que los dientes.
@@ -1690,12 +1690,21 @@ export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImpr
         afiladoMecha && ETIQUETA_AFILADO_MECHA[afiladoMecha]
           ? ` (${ETIQUETA_AFILADO_MECHA[afiladoMecha]})`
           : ''
+      // Los dientes rotos no bajan la cuenta —el afilado los cuenta igual— pero
+      // el taller tiene que saber que la pieza los trae: van pegados a la
+      // descripción como el sufijo del mecanizado. "S.C. (2 dientes rotos)".
+      const afilaOCorrige = i.servicio === 'afilado' || i.servicio === 'rectificado'
+      const rotosDeFila =
+        afilaOCorrige && i.dientes_rotos ? Number(i.detalle?.dientes_rotos_cantidad) || 0 : 0
+      const palabraRotos = rotosDeFila === 1 ? 'diente roto' : 'dientes rotos'
+      const sufijoDientesRotos = rotosDeFila > 0 ? ` (${rotosDeFila} ${palabraRotos})` : ''
       return {
         descripcion:
           (i.descripcion ?? i.codigo_herramienta ?? '') +
           (reclamado ? ` (${ETIQUETA_RECLAMO[reclamado] ?? reclamado})` : '') +
           sufijoMecanizado +
-          sufijoAfiladoMecha,
+          sufijoAfiladoMecha +
+          sufijoDientesRotos,
         afilado: trabajo(i.servicio === 'afilado', 'afilado'),
         rectificado: trabajo(i.servicio === 'rectificado', 'rectificado'),
         // También cuando se reparan los dientes rotos de una herramienta que
@@ -1752,8 +1761,9 @@ export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImpr
     // Un renglón puede dar más de una línea: cuando hay dientes rotos que se
     // reparan, la reparación se computa aparte y con su propio código.
     //
-    // Lo que se computa son los dientes TOTALES menos los rotos: los Z de la
-    // columna técnica son por herramienta, y dos sierras de 96 son 192 dientes.
+    // Lo que se computa son los dientes TOTALES: los Z de la columna técnica
+    // son por herramienta, y dos sierras de 96 son 192 dientes. Los rotos ya no
+    // se descuentan —se afilan igual y sólo quedan anotados en la descripción—.
     //
     // Y a la inversa: varios renglones pueden dar UNA sola línea. Esta tabla se
     // lee por código de cómputo, no por herramienta, así que dos sierras

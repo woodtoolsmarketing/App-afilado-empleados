@@ -19,7 +19,6 @@ import {
   describirRango,
   descripcionSugerida,
   SIERRA_MARCAS,
-  dientesAAfilar,
   esDescripcionSugerida,
   ETIQUETA_HERRAMIENTA,
   herramientaEnLaDescripcion,
@@ -895,7 +894,6 @@ export function EditorRenglon({
       const unidades = aNumero(item.cantidad)
       const totalDientes = porHerramienta * unidades
       const rotos = item.dientes_rotos ? aNumero(item.dientes_rotos_cantidad) : 0
-      const aAfilar = dientesAAfilar(item)
       return (
         <div>
           {campoNumerico(campo, etiquetaDientes(item.servicio))}
@@ -904,16 +902,9 @@ export function EditorRenglon({
           ) : null}
           {rotos > 0 && totalDientes > 0 ? (
             <p style={cuentaEstilo}>
-              {`${totalDientes} − ${rotos} rotos = ${aAfilar} dientes ${
-                item.servicio === 'rectificado'
-                  ? 'a rectificar'
-                  : item.servicio === 'reparacion'
-                    ? 'a reparar'
-                    : 'a afilar'
-              }`}
               {item.reparar_dientes === true
-                ? `, y los ${rotos} rotos aparte con el código de reparación`
-                : ''}
+                ? `Se cuentan los ${totalDientes} dientes. Los rotos se reparan aparte con su código.`
+                : `Se cuentan los ${totalDientes} dientes. Los rotos van anotados en la descripción.`}
             </p>
           ) : null}
         </div>

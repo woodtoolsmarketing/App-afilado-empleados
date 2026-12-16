@@ -23,7 +23,6 @@ import {
   describirRango,
   descripcionSugerida,
   SIERRA_MARCAS,
-  dientesAAfilar,
   esDescripcionSugerida,
   espaciado,
   ETIQUETA_HERRAMIENTA,
@@ -1671,7 +1670,6 @@ export function PasoRenglon({
           const unidades = aNumero(item.cantidad)
           const totalDientes = porHerramienta * unidades
           const rotos = item.dientes_rotos ? aNumero(item.dientes_rotos_cantidad) : 0
-          const aAfilar = dientesAAfilar(item)
 
           return (
             <View key={campo}>
@@ -1681,21 +1679,15 @@ export function PasoRenglon({
                   {`${unidades} × ${porHerramienta} = ${totalDientes} dientes en total`}
                 </Text>
               ) : null}
-              {/* Los rotos no entran en la línea principal: un diente roto no
-                  se afila ni se rectifica. Si además los reparan, van aparte y
-                  se dice acá, que es donde el vendedor está mirando la cuenta. */}
+              {/* Los dientes rotos NO bajan la cuenta: se afilan igual y el
+                  afilado cuenta todos. Quedan anotados en la descripción, para el
+                  taller. Si además los reparan, esa reparación va aparte con su
+                  código. */}
               {rotos > 0 && totalDientes > 0 ? (
                 <Text style={estilos.totalDientes}>
-                  {`${totalDientes} − ${rotos} rotos = ${aAfilar} dientes ${
-                    item.servicio === 'rectificado'
-                      ? 'a rectificar'
-                      : item.servicio === 'reparacion'
-                        ? 'a reparar'
-                        : 'a afilar'
-                  }`}
                   {item.reparar_dientes === true
-                    ? `, y los ${rotos} rotos aparte con el código de reparación`
-                    : ''}
+                    ? `Se cuentan los ${totalDientes} dientes. Los rotos se reparan aparte con su código.`
+                    : `Se cuentan los ${totalDientes} dientes. Los rotos van anotados en la descripción.`}
                 </Text>
               ) : null}
             </View>
@@ -1899,7 +1891,7 @@ export function PasoRenglon({
               keyboardType="number-pad"
               contenedorStyle={estilos.mitad}
               error={errores.dientes_rotos_cantidad}
-              ayuda="Se descuentan de los dientes a afilar."
+              ayuda="No bajan la cuenta: quedan anotados en la descripción."
             />
           )
         }
