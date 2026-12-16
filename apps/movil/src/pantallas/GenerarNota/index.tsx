@@ -220,6 +220,9 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
   const [intentado, setIntentado] = useState(false)
   const [seleccionandoHerramientas, setSeleccionandoHerramientas] = useState(false)
   const [herramientasElegidas, setHerramientasElegidas] = useState<Herramienta[]>([])
+  // #4c: "OTRO SERVICIO A ESTA PIEZA" — abre la lista de operaciones para clonar
+  // la pieza del renglón abierto con otro servicio (ver `agregarServicioALaPieza`).
+  const [agregandoServicio, setAgregandoServicio] = useState(false)
   /**
    * Hay anchos de corte de fresa cargados en el editor del renglón abierto, SIN
    * aplicar. Mientras esté en true no se sale del renglón (ni CONTINUAR, ni
@@ -393,6 +396,7 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
     setErrores({})
     setIntentado(false)
     setSeleccionandoHerramientas(false)
+    setAgregandoServicio(false)
     setHerramientasElegidas([])
     setObservaciones([''])
     setObservacionesDelSistema([])
@@ -445,6 +449,10 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
       setSeleccionandoHerramientas(false)
       return true
     }
+    if (agregandoServicio) {
+      setAgregandoServicio(false)
+      return true
+    }
     if (paso > 1) {
       setPaso((paso - 1) as 1 | 2)
       return true
@@ -459,7 +467,7 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
     const sub = BackHandler.addEventListener('hardwareBackPress', volverUnPaso)
     return () => sub.remove()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paso, seleccionandoHerramientas])
+  }, [paso, seleccionandoHerramientas, agregandoServicio])
 
   // Telemetría de tiempos: cronometra cada sub-paso de la nota (1·Cliente,
   // 2·Herramienta, 3·Facturación). El tiempo dentro del buscador de artículos lo
@@ -868,6 +876,20 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
       }),
     )
     if (intentado) revalidarEncabezado(encabezado, nuevos)
+
+    // #2: avisar cuando la selección pasa a combinar VENTA con un servicio. La
+    // venta se factura aparte (en dólares) del afilado/servicio (en pesos), así que
+    // `grupoDeFacturacion` las reparte en notas distintas. Se avisa SÓLO al cruzar
+    // ese umbral (antes no, ahora sí), para no repetir el cartel en cada toque.
+    const combinaVentaYServicio = (lista: TipoServicio[]) =>
+      lista.includes('venta') && lista.some((s) => s !== 'venta')
+    if (combinaVentaYServicio(nuevos) && !combinaVentaYServicio(servicios)) {
+      Alert.alert(
+        'Se van a emitir 2 notas de pedido',
+        'Elegiste VENTA junto con otra operación. La venta y el servicio se facturan por separado, así que el pedido se va a emitir en 2 notas distintas: una por la venta y otra por el afilado/servicio.',
+        [{ text: 'Entendido' }],
+      )
+    }
   }
 
   function revalidarEncabezado(
@@ -1144,6 +1166,90 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
     nuevos.splice(activo, 1, grupo1, grupo2)
     setItems(nuevos)
     setActivo(activo + 1)
+    setIntentado(false)
+    setErrores({})
+  }
+
+  /**
+   * #4c: las operaciones (que se cobran como trabajo, no como artículo) que
+   * podrían sumarse a ESTA MISMA pieza, aparte de la que ya tiene. Una sierra
+   * afilada que además hay que rectificarle o agrandarle el agujero (mecanizado).
+   * Vacío si el renglón no tiene herramienta o si no queda ninguna otra operación
+   * válida para esa herramienta (una mecha, p. ej., sólo se afila).
+   */
+  function serviciosParaOtraOperacion(): TipoServicio[] {
+    const hta = renglon.herramienta
+    if (!hta) return []
+    return SERVICIOS_NO_ARTICULO.filter(
+      (s) => s !== renglon.servicio && HERRAMIENTAS_POR_SERVICIO[s].includes(hta),
+    )
+  }
+
+  /**
+   * "OTRO SERVICIO A ESTA PIEZA".
+   *
+   * La misma herramienta que necesita dos trabajos: una sierra que hay que
+   * afilar y además agrandarle el agujero. Antes había que cargarla dos veces
+   * —repitiendo las medidas— o partir el pedido. Esto clona la pieza con otra
+   * operación: quedan las MEDIDAS (diámetro, ancho, dientes, agujero) y se
+   * sueltan el código, el precio y la reparación para que los resuelva el
+   * servicio nuevo. Sale como otro renglón de la misma pieza, y la operación
+   * nueva entra a la nota (`asegurarServicios`), así que se factura con el resto.
+   *
+   * Igual que `separarPorMedida` y `aplicarAnchosDeFresa`: la reparación es por
+   * renglón, así que los dientes rotos NO se copian —copiarlos los cobraría dos
+   * veces—.
+   */
+  function agregarServicioALaPieza(servicio: TipoServicio) {
+    setAgregandoServicio(false)
+    if (anchosSinAplicarFrenan()) return
+    if (lugarLibre <= 0) {
+      avisarSinLugar()
+      return
+    }
+    // Clonar es cerrar este renglón y abrir otro: se valida igual que SUMAR OTRA,
+    // sin exigir el código confirmado (eso se pide recién al salir de la página).
+    setIntentado(true)
+    const { valido, errores: e } = validarItemNota(renglon, {
+      pedirServicio,
+      exigirConfirmacionCodigo: false,
+    })
+    setErrores(e as Record<string, string | undefined>)
+    if (!valido) {
+      setIntentosFallidos((n) => n + 1)
+      return
+    }
+
+    const herramienta =
+      renglon.herramienta && HERRAMIENTAS_POR_SERVICIO[servicio].includes(renglon.herramienta)
+        ? renglon.herramienta
+        : null
+
+    const clon: FormularioItemNota = {
+      ...renglon,
+      servicio,
+      servicio_elegido: true,
+      // La medida se conserva; el código, el precio y la reparación son de la
+      // operación anterior y se sueltan para que los resuelva la nueva.
+      codigos_computo: [],
+      codigo_confirmado: null,
+      precio_por_diente: '',
+      precio_total: '',
+      // El agujero a hacer es del mecanizado y arranca en blanco para cada uno.
+      diametro_interior_destino: '',
+      // Rotos y reparación, por renglón (ver `separarPorMedida`).
+      dientes_rotos: false,
+      dientes_rotos_cantidad: '',
+      reparar_dientes: null,
+      codigo_reparacion: '',
+      precio_reparacion_por_diente: '',
+      ...limpiarAlCambiarDeServicio(servicio, herramienta),
+    }
+
+    const nuevos = [...items, clon]
+    setItems(nuevos)
+    asegurarServicios(nuevos)
+    setActivo(nuevos.length - 1)
     setIntentado(false)
     setErrores({})
   }
@@ -1995,6 +2101,40 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                               />
                             </View>
                           ) : null}
+
+                          {/* #4c · OTRO SERVICIO A ESTA MISMA PIEZA.
+                              La misma herramienta que lleva dos trabajos (afilar y
+                              agrandarle el agujero): clona la pieza con sus medidas
+                              y otra operación. Sólo cuando queda alguna otra. */}
+                          {serviciosParaOtraOperacion().length > 0 ? (
+                            <>
+                              <BotonSecundario
+                                titulo={
+                                  agregandoServicio
+                                    ? '▲  CERRAR LA LISTA'
+                                    : '⊕  OTRO SERVICIO A ESTA PIEZA'
+                                }
+                                alTocar={() => setAgregandoServicio((v) => !v)}
+                              />
+
+                              {agregandoServicio ? (
+                                <View style={estilos.multiple}>
+                                  <Text style={estilos.multipleTitulo}>
+                                    La misma pieza con otra operación: se copia con las medidas
+                                    puestas y vos le ponés el código nuevo. Sale como otro renglón
+                                    de esta pieza (p. ej. afilar y además agrandar el agujero).
+                                  </Text>
+                                  {serviciosParaOtraOperacion().map((s) => (
+                                    <BotonSecundario
+                                      key={s}
+                                      titulo={`⊕  ${ETIQUETA_TIPO_SERVICIO[s]}`}
+                                      alTocar={() => agregarServicioALaPieza(s)}
+                                    />
+                                  ))}
+                                </View>
+                              ) : null}
+                            </>
+                          ) : null}
                         </>
                       )}
 
@@ -2504,6 +2644,16 @@ function TarjetaRenglon({
  *
  * Es el único que no pide medidas: el código de la herramienta ya la identifica.
  */
+/**
+ * #4c: las operaciones que se cobran como TRABAJO (por diente o precio plano),
+ * no como artículo del catálogo. Son las candidatas a sumarse sobre una misma
+ * pieza —afilarla y además rectificarla o agrandarle el agujero—. Quedan afuera
+ * la venta y el reclamo, que parten de un artículo (ver `esRenglonDeArticulo`).
+ */
+const SERVICIOS_NO_ARTICULO = (Object.keys(HERRAMIENTAS_POR_SERVICIO) as TipoServicio[]).filter(
+  (s) => !esRenglonDeArticulo(s),
+)
+
 /**
  * Sobre qué trabajo se puede reclamar. Son los servicios que hacemos más la
  * venta —que en un reclamo significa "vino fallada"—. El reclamo del rebaje sólo

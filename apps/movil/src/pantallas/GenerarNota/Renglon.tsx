@@ -454,16 +454,6 @@ export function PasoRenglon({
     }
   }
 
-  /**
-   * El código elegido ya no está entre los que cubren la medida. Pasa al
-   * volver a un renglón cargado y corregirle el ancho: la elección manual no
-   * se pisa sola, pero quedarse callados dejaría un precio que no corresponde.
-   */
-  const codigoDesactualizado =
-    codigos.length > 0 &&
-    item.codigos_computo.length > 0 &&
-    !item.codigos_computo.some((c) => codigos.some((x) => x.codigo === c))
-
   // Con una sola herramienta posible (hermanado → incisores, rebaje →
   // cuchillas) se elige sola: no hay nada que decidir.
   useEffect(() => {
@@ -2135,13 +2125,6 @@ export function PasoRenglon({
                     </Text>
                   ) : null}
                 </View>
-              ) : null}
-
-              {codigoDesactualizado ? (
-                <Aviso tono="atencion" titulo="La medida cambió">
-                  El código que está elegido no cubre esta medida. Tocá el que corresponde de la
-                  lista para actualizar el precio.
-                </Aviso>
               ) : null}
 
               {/* El cartel dice "no hay código": con uno ya elegido es mentira.

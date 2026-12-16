@@ -1,7 +1,13 @@
-import { NavigationContainer, useNavigationContainerRef, type Theme } from '@react-navigation/native'
-import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+  type InitialState,
+  type NavigationState,
+  type Theme,
+} from '@react-navigation/native'
+import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack'
 import * as Notifications from 'expo-notifications'
-import { useCallback, useEffect, useRef } from 'react'
+import { type ComponentType, useCallback, useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 
 import { BotonMenu } from '../componentes/Botones'
@@ -60,6 +66,18 @@ import { marcarPantalla, pausarTelemetria, reanudarTelemetria } from '../servici
 import type { ParametrosApp } from './tipos'
 
 const Pila = createNativeStackNavigator<ParametrosApp>()
+
+/**
+ * La pantalla que ocupa 'Menu' antes de que la cuenta esté habilitada, según el
+ * estado de sesión. Lo que no esté en el mapa cae en PantallaEstadoCuenta. Es un
+ * mapa y no una cadena de ternarios por la regla "Data Over Logic".
+ */
+const PANTALLA_PRE_INGRESO: Partial<
+  Record<string, ComponentType<NativeStackScreenProps<ParametrosApp, 'Menu'>>>
+> = {
+  sin_sesion: PantallaIniciarSesion,
+  debe_cambiar_contrasena: PantallaCambiarContrasena,
+}
 
 /**
  * El tema que ve React Navigation.
@@ -166,7 +184,23 @@ export function Navegacion() {
    * no cuentan, así que ahí se cierra el tramo con `marcarPantalla(null)`.
    */
   const navRef = useNavigationContainerRef<ParametrosApp>()
+  /**
+   * #1: la pantalla donde está el vendedor, guardada para sobrevivir al candado.
+   *
+   * Al bloquearse el teléfono, abajo se devuelve la pantalla de desbloqueo en vez
+   * del `NavigationContainer` —a propósito, para no dejar montados los datos del
+   * cliente—, así que al desbloquear el contenedor se MONTA DE CERO y, sin estado
+   * inicial, caería siempre en la primera ruta ('Menu'). `Navegacion` NO se
+   * desmonta con el candado (sólo cambia lo que devuelve), así que esta `ref`
+   * sobrevive: `onStateChange` la mantiene al día y, al remontar, se le pasa como
+   * `initialState` para volver exactamente a donde estaba. También cubre el
+   * remonte por el bloqueo de "Permitir todo el tiempo".
+   */
+  const estadoNavGuardado = useRef<NavigationState | undefined>(undefined)
   const alCambiarRuta = useCallback(() => {
+    // Guardar la pila actual para poder restaurarla si el candado (o el bloqueo de
+    // ubicación) remonta el contenedor. Corre en `onReady` y en `onStateChange`.
+    if (navRef.isReady()) estadoNavGuardado.current = navRef.getRootState()
     if (usarSesion.getState().estado !== 'habilitado') {
       marcarPantalla(null)
       return
@@ -280,17 +314,28 @@ export function Navegacion() {
     <NavigationContainer
       ref={navRef}
       theme={temaDeLaNavegacion(tema)}
+      /*
+       * #1: al remontar tras el candado, volver a la pantalla donde estaba el
+       * vendedor en vez de caer en 'Menu'. El cast es por un roce de tipos de RN
+       * v7 (getRootState() da NavigationState con `stale:false`; initialState pide
+       * InitialState con `stale?:true`), pero en ejecución un estado completo ES un
+       * initialState válido —es el mecanismo documentado de restauración—. Sólo con
+       * la cuenta habilitada: los otros estados tienen una sola pantalla.
+       */
+      initialState={
+        estado === 'habilitado'
+          ? (estadoNavGuardado.current as unknown as InitialState)
+          : undefined
+      }
       onReady={alCambiarRuta}
       onStateChange={alCambiarRuta}
     >
       <Pila.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-        {estado === 'sin_sesion' ? (
-          <Pila.Screen name="Menu" component={PantallaIniciarSesion} />
-        ) : estado === 'debe_cambiar_contrasena' ? (
-          // Pantalla propia y no un cartel: de acá no se sale sin cambiarla.
-          <Pila.Screen name="Menu" component={PantallaCambiarContrasena} />
-        ) : estado !== 'habilitado' ? (
-          <Pila.Screen name="Menu" component={PantallaEstadoCuenta} />
+        {estado !== 'habilitado' ? (
+          // Pre-ingreso: una sola pantalla 'Menu' según el estado (ver
+          // PANTALLA_PRE_INGRESO). CambiarContrasena es pantalla propia y no un
+          // cartel: de acá no se sale sin cambiarla.
+          <Pila.Screen name="Menu" component={PANTALLA_PRE_INGRESO[estado] ?? PantallaEstadoCuenta} />
         ) : (
           <>
             <Pila.Screen name="Menu" component={PantallaMenu} />

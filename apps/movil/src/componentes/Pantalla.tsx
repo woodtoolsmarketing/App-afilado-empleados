@@ -8,6 +8,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
   type StyleProp,
   type TextStyle,
@@ -118,6 +119,37 @@ export function Panel({
     scroll.current?.scrollTo({ y: 0, animated: false })
   }, [subirAlTopeCuando])
 
+  // Offset vertical actual del scroll, para poder desplazar POR un delta cuando el
+  // teclado tapa el campo enfocado (ver el efecto de abajo).
+  const offsetActual = useRef(0)
+
+  /**
+   * #3: subir el campo enfocado por encima del teclado.
+   *
+   * Un ScrollView pelado de RN no hace scroll solo hacia el campo que tomó foco
+   * (en Android ni siquiera con `adjustResize`: la ventana se achica pero el
+   * scroll no se mueve), así que al tocar un campo que quedaba abajo —el "Vendedor
+   * Nº" de la nota, por ejemplo— el teclado lo tapaba y había que scrollear a mano.
+   * Acá, cuando el teclado aparece, se mide el campo enfocado en pantalla y, si su
+   * base queda por debajo del borde del teclado, se desplaza lo justo para dejarlo
+   * visible. Vive en el Panel común, así que cubre TODAS las pantallas con
+   * formulario. Es aditivo: sólo actúa cuando un campo quedaría tapado.
+   */
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', (e) => {
+      const sv = scroll.current
+      const campo = TextInput.State?.currentlyFocusedInput?.()
+      if (!sv || !campo || typeof campo.measureInWindow !== 'function') return
+      const topeTeclado = e.endCoordinates.screenY
+      campo.measureInWindow((_x, y, _w, alto) => {
+        const margen = espaciado.base
+        const exceso = y + alto + margen - topeTeclado
+        if (exceso > 1) sv.scrollTo({ y: offsetActual.current + exceso, animated: true })
+      })
+    })
+    return () => sub.remove()
+  }, [])
+
   if (!desplazable) {
     return <View style={[estilos.panel, style, contentStyle]}>{children}</View>
   }
@@ -129,6 +161,10 @@ export function Panel({
         contentContainerStyle={[estilos.panelContenido, contentStyle]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        onScroll={(e) => {
+          offsetActual.current = e.nativeEvent.contentOffset.y
+        }}
+        scrollEventThrottle={16}
       >
         {children}
         {sinReporte ? null : <ReporteEnElCuerpo />}
@@ -250,6 +286,14 @@ export function Separador({ alto = espaciado.base }: { alto?: number }) {
   return <View style={{ height: alto }} />
 }
 
+// Valores visuales del panel que no viven en los tokens de la marca. Nombrados
+// (y no sueltos) por la regla de "nada de números mágicos".
+const GROSOR_RECUADRO_REPORTE = 2
+const SEPARACION_REPORTE = 2
+const OPACIDAD_AL_PRESIONAR = 0.55
+const TRACKING_FECHA = 0.5
+const TRACKING_TITULO = 0.4
+
 const usarEstilos = hojaDeTema((t) => ({
   fondo: {
     flex: 1,
@@ -274,14 +318,14 @@ const usarEstilos = hojaDeTema((t) => ({
   },
   reporteCuerpo: {
     padding: espaciado.base,
-    borderWidth: 2,
+    borderWidth: GROSOR_RECUADRO_REPORTE,
     // `contorno`, no `borde`: el recuadro punteado es la seña de "tocá para
     // reportar", y con el hilo de `borde` (1,4:1) esa seña no se ve. Ver marca.ts.
     borderColor: t.colores.contorno,
     borderStyle: 'dashed',
     borderRadius: radios.sm,
     backgroundColor: t.colores.panelClaro,
-    gap: 2,
+    gap: SEPARACION_REPORTE,
   },
   reporteCuerpoTocado: { backgroundColor: t.colores.panelOscuro },
   reportePregunta: {
@@ -313,7 +357,7 @@ const usarEstilos = hojaDeTema((t) => ({
     color: t.colores.tinta,
   },
   presionado: {
-    opacity: 0.55,
+    opacity: OPACIDAD_AL_PRESIONAR,
   },
   barraTitulo: {
     flex: 1,
@@ -326,7 +370,7 @@ const usarEstilos = hojaDeTema((t) => ({
     fontFamily: t.tipografia.familia.subtitulo,
     fontSize: t.tipografia.tamano.sm,
     color: t.colores.tinta,
-    letterSpacing: 0.5,
+    letterSpacing: TRACKING_FECHA,
   },
   titulo: {
     fontFamily: t.tipografia.familia.titulo,
@@ -334,7 +378,7 @@ const usarEstilos = hojaDeTema((t) => ({
     lineHeight: t.tipografia.tamano.xl * t.tipografia.interlineado.ajustado,
     color: t.colores.tinta,
     textAlign: 'center',
-    letterSpacing: 0.4,
+    letterSpacing: TRACKING_TITULO,
   },
   tituloDestacado: {
     color: t.colores.rojoAccion,
