@@ -139,6 +139,25 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
     [paradas],
   )
 
+  /**
+   * El orden en que se MUESTRA la lista (#5): los resueltos (visitados y "no
+   * visitados") arriba, y lo que FALTA abajo, en orden de ruta. `paradas` ya
+   * viene por `orden`, así que cada bloque conserva la secuencia del recorrido;
+   * sólo se separan en dos.
+   *
+   * Es sólo presentación: no reescribe `orden` en la base ni toca el
+   * reordenamiento a mano —que sigue operando sobre las abiertas, ahora
+   * contiguas al pie—. En el caso común (visitar en orden) no cambia nada,
+   * porque los resueltos ya quedaban arriba por número; sólo acomoda cuando se
+   * visita salteado. Se arma por descarte (resueltas / el resto) para que una
+   * parada de un estado nuevo nunca se caiga de la lista.
+   */
+  const paradasOrdenadas = useMemo(() => {
+    const esResuelta = (p: ParadaCompleta) =>
+      p.estado === 'visitada' || p.estado === 'no_visitada'
+    return [...paradas.filter(esResuelta), ...paradas.filter((p) => !esResuelta(p))]
+  }, [paradas])
+
   // El radio lo decide la oficina, no la app. Se cachea todo el día: no cambia
   // en el medio de un recorrido y no vale una consulta por cada vez que el
   // teléfono vuelve del bolsillo.
@@ -884,7 +903,7 @@ export function PantallaRecorrido({ navigation, route }: PropsPantalla<'Recorrid
               FlatList no sabe cuánto mide y no dibuja ni scrollea. */}
           <View style={estilos.marcoLista}>
           <DraggableFlatList
-            data={paradas}
+            data={paradasOrdenadas}
             keyExtractor={(p) => p.id}
             onDragEnd={reordenarPorArrastre}
             showsVerticalScrollIndicator={false}
