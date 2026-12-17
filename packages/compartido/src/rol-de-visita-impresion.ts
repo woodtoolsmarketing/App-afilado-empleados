@@ -240,7 +240,11 @@ export function rolImprimibleDesdeFilas(
     entregasPorParada?: Map<string, { numero: number | null; detalle: string; entregada: boolean }[]>
   },
 ): RolDeVisitaParaImprimir {
-  const renglones: RenglonRolDeVisita[] = ordenarParadasDelRol(paradas).map((p, i) => ({
+  // Las paradas QUITADAS del recorrido ("omitida") no van en el rol: el vendedor
+  // las sacó, así que no tienen que aparecer en la planilla ni en el impreso, ni
+  // contar como "no visitado". El panel las sigue mostrando aparte para el admin.
+  const activas = paradas.filter((p) => p.estado !== 'omitida')
+  const renglones: RenglonRolDeVisita[] = ordenarParadasDelRol(activas).map((p, i) => ({
     numero: i + 1,
     hora: p.llegada_en ? formatearHora(p.llegada_en) : '',
     cliente_numero: p.cliente?.codigo ?? '',
@@ -265,8 +269,8 @@ export function rolImprimibleDesdeFilas(
     vendedor: vendedor.nombre,
     vendedor_numero: vendedor.codigo ?? '',
     paradas: renglones,
-    visitadas: paradas.filter((p) => p.visita?.visitado === true).length,
-    no_visitadas: paradas.filter((p) => p.visita?.visitado === false).length,
+    visitadas: activas.filter((p) => p.visita?.visitado === true).length,
+    no_visitadas: activas.filter((p) => p.visita?.visitado === false).length,
   }
 }
 
