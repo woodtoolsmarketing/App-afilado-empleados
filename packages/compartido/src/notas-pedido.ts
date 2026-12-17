@@ -1286,6 +1286,13 @@ export interface FormularioClienteNuevo {
   google_place_id: string | null
   localidad: string | null
   provincia: string | null
+  /**
+   * El vendedor confirmó una dirección ESCRITA A MANO: el texto queda guardado
+   * pero sin punto en el mapa (lat/lng null). El cliente entra "sin ubicar" y la
+   * oficina lo geolocaliza después. Sin esto, la validación exige elegir una
+   * sugerencia de Google. Opcional: ausente equivale a false (hay que ubicar).
+   */
+  direccion_manual?: boolean
 }
 
 export const CLIENTE_NUEVO_VACIO: FormularioClienteNuevo = {
@@ -1303,6 +1310,7 @@ export const CLIENTE_NUEVO_VACIO: FormularioClienteNuevo = {
   google_place_id: null,
   localidad: null,
   provincia: null,
+  direccion_manual: false,
 }
 
 export type CampoClienteNuevo =
@@ -1335,10 +1343,12 @@ export function validarClienteNuevo(
 
   if (!form.direccion.trim()) {
     errores.direccion = 'Ingresá la dirección del taller'
-  } else if (form.lat === null || form.lng === null) {
-    // Sin coordenadas el cliente sirve para la nota, pero no se lo puede meter
-    // en un recorrido. Conviene resolverlo ahora y no cuando haga falta.
-    errores.direccion = 'Elegí una dirección de la lista de sugerencias'
+  } else if (!form.direccion_manual && (form.lat === null || form.lng === null)) {
+    // Lo normal es respaldar la dirección en Google (una sugerencia o el GPS),
+    // así el cliente entra al recorrido con su punto en el mapa. Pero si el taller
+    // no aparece en Google, el vendedor la ESCRIBE A MANO (direccion_manual): el
+    // texto queda guardado, el cliente entra "sin ubicar" y la oficina lo ubica.
+    errores.direccion = 'Elegí una dirección de la lista, o tocá "Escribir la dirección a mano"'
   }
 
   // El código postal es OPCIONAL: Google no siempre lo devuelve al geolocalizar

@@ -9,7 +9,7 @@ import * as Crypto from 'expo-crypto'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native'
 
-import { BotonMenu } from './Botones'
+import { BotonMenu, BotonSecundario } from './Botones'
 import { Campo } from './Formulario'
 import { Aviso } from './Estado'
 import { AvisoDuplicadosInline } from './AvisoDuplicadosInline'
@@ -23,6 +23,13 @@ import {
 import { permisoDeUbicacionPuntual, ubicacionActual } from '../servicios/ubicacion'
 import { buscarPosiblesDuplicados, type PosibleDuplicado } from '../servicios/clientes'
 import { hojaDeTema, usarTema } from '../nucleo/tema'
+
+/**
+ * Mínimo de caracteres tipeados para que valga la pena una dirección: debajo de
+ * esto no se buscan sugerencias de Google ni se ofrece guardarla a mano (no hay
+ * dirección que valga con tres letras).
+ */
+const MINIMO_CARACTERES_DIRECCION = 4
 
 /**
  * Arma el guión del DNI o CUIT a medida que se tipea.
@@ -77,7 +84,9 @@ export function CamposClienteNuevo({
   const [texto, setTexto] = useState(form.direccion)
   const [sugerencias, setSugerencias] = useState<SugerenciaDireccion[]>([])
   const [buscando, setBuscando] = useState(false)
-  const [elegida, setElegida] = useState(form.lat !== null)
+  // "Elegida" corta la búsqueda de sugerencias: ya hay dirección resuelta, sea
+  // por Google (lat) o escrita a mano (direccion_manual, que no trae punto).
+  const [elegida, setElegida] = useState(form.lat !== null || form.direccion_manual === true)
 
   const sesion = useRef(Crypto.randomUUID())
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -89,7 +98,7 @@ export function CamposClienteNuevo({
   useEffect(() => {
     if (elegida) return
     if (temporizador.current) clearTimeout(temporizador.current)
-    if (texto.trim().length < 4) {
+    if (texto.trim().length < MINIMO_CARACTERES_DIRECCION) {
       setSugerencias([])
       return
     }
@@ -162,6 +171,29 @@ export function CamposClienteNuevo({
     },
     onError: (e) => Alert.alert('No pudimos usar tu ubicación', e.message),
   })
+
+  /**
+   * ESCRIBIR LA DIRECCIÓN A MANO: cuando el taller no está en Google y el
+   * vendedor no está parado ahí para usar el GPS. Guarda el texto tal cual, sin
+   * punto en el mapa: el cliente entra "sin ubicar" y la oficina lo geolocaliza
+   * después (ver clientes.direccion / agregar_parada). Deja de buscar sugerencias.
+   */
+  function usarDireccionAMano() {
+    const escrita = texto.trim()
+    if (!escrita) return
+    setElegida(true)
+    setSugerencias([])
+    actualizar({
+      direccion: escrita,
+      direccion_manual: true,
+      lat: null,
+      lng: null,
+      google_place_id: null,
+      codigo_postal: '',
+      localidad: null,
+      provincia: null,
+    })
+  }
 
   function cambiarTelefono(indice: number, valor: string) {
     const telefonos = [...form.telefonos]
@@ -269,15 +301,23 @@ export function CamposClienteNuevo({
         onChangeText={(t) => {
           setTexto(t)
           setElegida(false)
-          if (form.lat !== null) {
-            // Editar el texto invalida las coordenadas que ya teníamos.
-            actualizar({ lat: null, lng: null, google_place_id: null, direccion: t })
+          if (form.lat !== null || form.direccion_manual) {
+            // Editar el texto invalida tanto el punto de Google como una dirección
+            // ya confirmada a mano: hay que volver a elegir, usar el GPS o
+            // reconfirmar que va escrita a mano.
+            actualizar({
+              lat: null,
+              lng: null,
+              google_place_id: null,
+              direccion: t,
+              direccion_manual: false,
+            })
           }
         }}
         placeholder="Calle, número, localidad"
         autoCapitalize="words"
         error={errores.direccion}
-        ayuda="Elegí una sugerencia, o usá tu ubicación actual si el taller no aparece en Google."
+        ayuda="Elegí una sugerencia, usá tu ubicación, o escribila a mano si el taller no aparece en Google."
         accesorio={buscando ? <ActivityIndicator size="small" color={colores.rojo} /> : undefined}
       />
 
@@ -304,7 +344,7 @@ export function CamposClienteNuevo({
         </View>
       ) : null}
 
-      {form.lat === null ? (
+      {form.lat === null && !form.direccion_manual ? (
         <>
           <Text style={estilos.separadorO}>— o —</Text>
           <BotonMenu
@@ -314,12 +354,32 @@ export function CamposClienteNuevo({
             cargando={desdeGps.isPending}
             deshabilitado={buscando}
           />
+          {/* Último recurso: el taller no está en Google y el vendedor no está
+              parado ahí. Escribe la dirección y la oficina la ubica después.
+              Sólo cuando ya hay algo tipeado (si no, no hay qué guardar). */}
+          {texto.trim().length >= MINIMO_CARACTERES_DIRECCION ? (
+            <BotonSecundario
+              titulo="✎  Escribir la dirección a mano"
+              alTocar={usarDireccionAMano}
+              deshabilitado={buscando || desdeGps.isPending}
+            />
+          ) : null}
         </>
       ) : null}
 
       {form.lat !== null ? (
         <Aviso tono="exito" titulo="Dirección de entrega confirmada">
           {form.direccion}
+        </Aviso>
+      ) : null}
+
+      {/* Dirección escrita a mano: queda sin punto, la oficina la ubica. Va en
+          tono de atención (no "éxito") para que se entienda que falta ubicarla. */}
+      {form.lat === null && form.direccion_manual ? (
+        <Aviso tono="atencion" titulo="Dirección anotada (la ubica la oficina)">
+          {form.direccion}
+          {'\n\n'}
+          Queda sin punto en el mapa: el cliente entra al recorrido igual y la oficina lo ubica. Si querés ubicarlo ahora, editá el texto y elegí una sugerencia o usá tu ubicación.
         </Aviso>
       ) : null}
 

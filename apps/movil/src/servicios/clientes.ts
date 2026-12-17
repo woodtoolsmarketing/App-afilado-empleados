@@ -467,6 +467,10 @@ export function formularioDesdeFichaProvisorio(
     google_place_id: ficha.google_place_id,
     localidad: ficha.localidad,
     provincia: ficha.provincia,
+    // Si la ficha tiene dirección pero no punto en el mapa, es una dirección
+    // escrita a mano: se marca así para que la edición no vuelva a exigir una
+    // sugerencia de Google (y el vendedor pueda guardar sin reubicarla).
+    direccion_manual: ficha.lat === null,
   }
 }
 
