@@ -140,8 +140,11 @@ function normalizarCobranza(fila: Record<string, unknown>): Cobranza {
  * Corrige un cobro ya cargado: tipo de comprobante, montos y comentario.
  *
  * El total no se manda: lo recalcula el servidor como cheque + efectivo +
- * retenciones, igual que al cargarlo. La RPC rechaza si el cobro ya se imprimió (una vez en papel
- * la cifra no se toca) o si no es del vendedor que llama.
+ * retenciones, igual que al cargarlo. Se puede corregir AUNQUE ya se haya
+ * impreso —la planilla que está en la oficina queda distinta, por eso la
+ * pantalla avisa antes de dejar tocar un cobro impreso—. La RPC rechaza si el
+ * cobro está anulado, o si no es del vendedor que llama (salvo permiso para ver
+ * todos).
  */
 export async function editarCobranza(datos: {
   id: string
@@ -171,6 +174,22 @@ export async function editarCobranza(datos: {
     throw conMensajeDeSenal(error)
   }
   return normalizarCobranza(data as Record<string, unknown>)
+}
+
+/**
+ * Anula un cobro: borrado SUAVE. La fila no se borra —queda en la base con la
+ * marca de anulada, para la oficina y el historial— pero sale de la lista del
+ * vendedor y deja de sumar en la planilla (la consulta del día filtra las
+ * anuladas). Igual que corregir, se puede aunque ya se haya impreso: la pantalla
+ * avisa antes. La RPC deja anular al dueño del cobro (o a quien ve todos) y es
+ * idempotente: anular una ya anulada no falla.
+ */
+export async function anularCobranza(id: string): Promise<void> {
+  const { error } = await supabase.rpc('anular_cobranza', { p_id: id })
+  if (error) {
+    if (['23514', '42501', 'P0002'].includes(error.code ?? '')) throw new Error(error.message)
+    throw conMensajeDeSenal(error)
+  }
 }
 
 /**
@@ -206,7 +225,11 @@ export async function marcarCobroDeVisita(clienteId: string, fecha: string): Pro
   return Boolean(data)
 }
 
-/** Los cobros de hoy, en el orden en que se hicieron. */
+/**
+ * Los cobros de hoy, en el orden en que se hicieron. Las ANULADAS no vienen: un
+ * cobro anulado sale de la lista, deja de sumar en el total y no entra en la
+ * rendición que se imprime (esta misma consulta la usa la impresión directa).
+ */
 export async function cobranzasDelDia(fecha?: string): Promise<Cobranza[]> {
   const { data: sesion } = await supabase.auth.getSession()
   const vendedorId = sesion.session?.user.id
@@ -217,6 +240,7 @@ export async function cobranzasDelDia(fecha?: string): Promise<Cobranza[]> {
     .select('*')
     .eq('vendedor_id', vendedorId)
     .eq('fecha', fecha ?? hoyLocal())
+    .is('anulada_en', null)
     .order('creado_en', { ascending: true })
 
   if (error) throw error

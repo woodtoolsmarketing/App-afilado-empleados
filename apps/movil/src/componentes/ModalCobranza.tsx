@@ -4,7 +4,7 @@ import * as Crypto from 'expo-crypto'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Modal, ScrollView, Text, View } from 'react-native'
 
-import { editarCobranza, registrarCobranza } from '../servicios/cobranzas'
+import { anularCobranza, editarCobranza, registrarCobranza } from '../servicios/cobranzas'
 import { hojaDeTema } from '../nucleo/tema'
 import { BotonPrincipal, BotonSecundario } from './Botones'
 import { Aviso } from './Estado'
@@ -55,6 +55,8 @@ export interface CobranzaEnEdicion {
   retenciones: number
   comentarios: string | null
   moneda: 'ARS' | 'USD'
+  /** Si ya salió en papel. Se corrige y se anula igual, pero se avisa antes. */
+  impreso: boolean
 }
 
 export function ModalCobranza({
@@ -82,8 +84,10 @@ export function ModalCobranza({
   fecha?: string
   /**
    * Cuando viene, el modal CORRIGE ese cobro en vez de crear uno nuevo: se
-   * precargan sus montos y GUARDAR llama a `editarCobranza`. El servidor rechaza
-   * si ya se imprimió.
+   * precargan sus montos y GUARDAR llama a `editarCobranza`. También deja
+   * ANULARLO (borrado suave). Se puede corregir o anular aunque ya se haya
+   * impreso; si lo está, el modal avisa que la planilla de la oficina queda
+   * distinta.
    */
   editando?: CobranzaEnEdicion | null
   alCerrar: () => void
@@ -164,6 +168,29 @@ export function ModalCobranza({
       Alert.alert(editando ? 'No pudimos guardar los cambios' : 'No pudimos guardar el cobro', e.message),
   })
 
+  // Anular = borrado suave. Reutiliza `alGuardar` para que el padre refresque la
+  // lista (al editar, `alGuardar` no vuelve a marcar "cobró" en el rol, así que
+  // sirve igual para anular). Sólo tiene sentido con un cobro ya cargado.
+  const anular = useMutation({
+    mutationFn: () => anularCobranza(editando!.id),
+    onSuccess: () => alGuardar(),
+    onError: (e: Error) => Alert.alert('No pudimos anular el cobro', e.message),
+  })
+
+  function confirmarAnular() {
+    if (!editando) return
+    Alert.alert(
+      'Anular este cobro',
+      editando.impreso
+        ? 'Este cobro ya se imprimió. Si lo anulás, sale de tu planilla y la que está en la oficina queda distinta. ¿Anular igual?'
+        : 'El cobro sale de la lista y deja de sumar en la planilla. ¿Lo anulás?',
+      [
+        { text: 'No', style: 'cancel' },
+        { text: 'Anular', style: 'destructive', onPress: () => anular.mutate() },
+      ],
+    )
+  }
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={alCerrar}>
       <Pantalla>
@@ -185,6 +212,15 @@ export function ModalCobranza({
                 {cliente.nombre || 'Cliente'}
               </Text>
             </View>
+
+            {/* Ya impreso: se corrige y se anula igual, pero la planilla que la
+                oficina ya tiene en papel queda distinta. Se avisa antes de tocar. */}
+            {editando?.impreso ? (
+              <Aviso tono="atencion" titulo="🔒 Este cobro ya se imprimió">
+                Lo podés corregir o anular, pero la planilla que está en la oficina
+                queda distinta. Avisales si ya la tienen.
+              </Aviso>
+            ) : null}
 
             <Desplegable<'factura' | 'presupuesto'>
               etiqueta="¿CONTRA QUÉ SE COBRA?"
@@ -265,15 +301,25 @@ export function ModalCobranza({
               titulo={editando ? 'GUARDAR LOS CAMBIOS' : 'GUARDAR EL COBRO'}
               alTocar={() => guardar.mutate()}
               cargando={guardar.isPending}
-              deshabilitado={guardar.isPending || total <= 0}
+              deshabilitado={guardar.isPending || anular.isPending || total <= 0}
             />
+            {/* Sólo sobre un cobro ya cargado: lo anula (borrado suave). La
+                confirmación —y el aviso extra si está impreso— van en el Alert. */}
+            {editando ? (
+              <BotonSecundario
+                titulo="Anular este cobro"
+                alTocar={confirmarAnular}
+                cargando={anular.isPending}
+                deshabilitado={guardar.isPending || anular.isPending}
+              />
+            ) : null}
             {/* Mientras guarda no se puede cancelar: con mala señal el cobro se
                 completa igual en segundo plano y cancelar llevaría a cargarlo de
                 nuevo —duplicado en la planilla que la oficina compara—. */}
             <BotonSecundario
               titulo="Cancelar"
               alTocar={alCerrar}
-              deshabilitado={guardar.isPending}
+              deshabilitado={guardar.isPending || anular.isPending}
             />
           </View>
         </Panel>

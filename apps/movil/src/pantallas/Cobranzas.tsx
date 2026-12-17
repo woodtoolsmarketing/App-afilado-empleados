@@ -26,15 +26,16 @@ import { hojaDeTema, usarTema } from '../nucleo/tema'
 /**
  * "COBRANZAS"
  *
- * El vendedor repasa, día por día, los cobros que cargó, y CORRIGE el que tenga
- * un error: se toca el cobro y se abre el mismo formulario con el que se cargó,
- * ya completo. La carga original se hace desde el rol de visita (al tildar
- * "COBRÓ").
+ * El vendedor repasa, día por día, los cobros que cargó, y CORRIGE o ANULA el
+ * que tenga un error: se toca el cobro y se abre el mismo formulario con el que
+ * se cargó, ya completo. La carga original se hace desde el rol de visita (al
+ * tildar "COBRÓ").
  *
- * El cobro se puede corregir MIENTRAS no haya salido en papel. Una vez que la
- * rendición se imprimió —desde el teléfono con las notas, o desde el panel de la
- * oficina— queda cerrado: lleva la pastilla IMPRESO y ya no se toca, porque el
- * papel con esa cifra ya está en la calle.
+ * Un cobro se puede corregir o anular SIEMPRE, incluso si ya salió en papel: en
+ * ese caso lleva la pastilla IMPRESO y, al abrirlo, el formulario avisa que la
+ * planilla que la oficina ya tiene queda distinta. Anular es un borrado suave
+ * (la fila queda en la base para la oficina y el historial, pero sale de la
+ * lista y deja de sumar).
  *
  * Se navega por día con las flechas; no se puede ir al futuro.
  */
@@ -174,6 +175,7 @@ export function PantallaHistorialCobranzas({ navigation }: PropsPantalla<'Cobran
             retenciones: editando.retenciones,
             comentarios: editando.comentarios,
             moneda: editando.moneda,
+            impreso: editando.impreso_en !== null,
           }
         : null,
     [editando],
@@ -234,7 +236,8 @@ export function PantallaHistorialCobranzas({ navigation }: PropsPantalla<'Cobran
         ) : (
           <View style={estilos.lista}>
             <Text style={estilos.ayuda}>
-              Tocá un cobro para corregirlo. Una vez impreso queda cerrado.
+              Tocá un cobro para corregirlo o anularlo. Los que ya salieron impresos
+              se tocan igual; te avisamos antes.
             </Text>
 
             {(cobros ?? []).map((c) => {
@@ -242,11 +245,10 @@ export function PantallaHistorialCobranzas({ navigation }: PropsPantalla<'Cobran
               return (
                 <Pressable
                   key={c.id}
-                  onPress={() => (impreso ? undefined : setEditando(c))}
-                  disabled={impreso}
+                  onPress={() => setEditando(c)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${c.cliente_nombre}, ${formatearMoneda(c.total, c.moneda)}${impreso ? ', impreso' : ', tocá para corregir'}`}
-                  style={({ pressed }) => [estilos.fila, pressed && !impreso && estilos.filaTocada]}
+                  accessibilityLabel={`${c.cliente_nombre}, ${formatearMoneda(c.total, c.moneda)}${impreso ? ', impreso' : ''}, tocá para corregir o anular`}
+                  style={({ pressed }) => [estilos.fila, pressed && estilos.filaTocada]}
                 >
                   <View style={estilos.filaIzquierda}>
                     <Text style={estilos.cliente}>
