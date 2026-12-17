@@ -23,6 +23,7 @@ import { obtenerImpresoraDeUsuario } from '../nucleo/impresora'
 
 import { supabase, tokenDeSesion } from '../nucleo/supabase'
 import { usarConsola } from '../nucleo/consola'
+import { ArmarRolVendedor } from '../componentes/ArmarRolVendedor'
 
 /** Un cliente que se puede meter en el recorrido: ya tiene dirección con coordenadas. */
 interface Candidato {
@@ -184,6 +185,8 @@ export function PaginaRolesDeVisita({
   const [error, setError] = useState<string | null>(null)
   // La parada cuyo parte está editando el admin (o null si el modal está cerrado).
   const [editandoParte, setEditandoParte] = useState<ParadaCompleta | null>(null)
+  // Opción aparte (ítem 10): armar el rol eligiendo clientes por zona, en lote.
+  const [armando, setArmando] = useState(false)
 
   // Todos los que hacen recorrido = los que tienen código de vendedor (vendedor,
   // tester, y un admin que también vende). Antes se listaba sólo `rol='vendedor'`;
@@ -859,6 +862,17 @@ export function PaginaRolesDeVisita({
             <input id="fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
           </div>
         </div>
+        {/* Opción aparte (ítem 10): armar el rol por zona, en lote. */}
+        {!soloLectura && (
+          <div style={{ marginTop: 12 }}>
+            <button type="button" className="primario" onClick={() => setArmando(true)}>
+              Armar rol de visita a vendedor
+            </button>
+            <span style={{ marginLeft: 10, color: 'var(--tinta-suave)', fontSize: 13 }}>
+              Agregá varios clientes juntos filtrando por zona o nombre.
+            </span>
+          </div>
+        )}
       </div>
 
       {/* ── Historial de impresión de roles (#8) ─────────────────────────── */}
@@ -1238,6 +1252,19 @@ export function PaginaRolesDeVisita({
           alGuardar={(d) => editarParte.mutate(d)}
         />
       ) : null}
+
+      {armando && (
+        <ArmarRolVendedor
+          vendedores={vendedores ?? []}
+          vendedorInicial={vendedorId || undefined}
+          fechaInicial={fecha}
+          onCerrar={() => setArmando(false)}
+          onListo={(v, f) => {
+            setVendedorId(v)
+            setFecha(f)
+          }}
+        />
+      )}
     </>
   )
 }

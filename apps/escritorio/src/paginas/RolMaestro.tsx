@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs'
 import { useMemo, useState, type ChangeEvent } from 'react'
 
 import { supabase } from '../nucleo/supabase'
+import { ArmarRolVendedor } from '../componentes/ArmarRolVendedor'
 
 /**
  * "CARGAR ROL MAESTRO" — carga de VARIOS Excel juntos.
@@ -55,6 +56,8 @@ export function PaginaRolMaestro({ soloLectura }: { soloLectura: boolean }) {
   const [leyendo, setLeyendo] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [mensaje, setMensaje] = useState<string | null>(null)
+  // Opción aparte (ítem 10): armar el rol de un vendedor eligiendo clientes por zona.
+  const [armando, setArmando] = useState(false)
 
   const { data: vendedores } = useQuery({
     queryKey: ['vendedores-para-rol'],
@@ -187,6 +190,24 @@ export function PaginaRolMaestro({ soloLectura }: { soloLectura: boolean }) {
         <div className="aviso atencion">Estás de sólo lectura: el rol maestro lo carga Administración.</div>
       )}
 
+      {/* Opción aparte (ítem 10): armar el rol de un vendedor a mano, por zona. */}
+      {!soloLectura && (
+        <section
+          className="tarjeta"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+        >
+          <div>
+            <h2 style={{ margin: '0 0 2px' }}>Armar rol de visita a vendedor</h2>
+            <p style={{ margin: 0, color: 'var(--tinta-suave)', fontSize: 13 }}>
+              Elegí un vendedor y un día, filtrá los clientes por zona o nombre y agregalos juntos al recorrido.
+            </p>
+          </div>
+          <button type="button" className="primario" onClick={() => setArmando(true)}>
+            Armar rol de visita
+          </button>
+        </section>
+      )}
+
       <div className="tarjeta">
         <label className="primario" style={{ display: 'inline-block', cursor: soloLectura ? 'not-allowed' : 'pointer' }}>
           {leyendo ? 'Leyendo…' : 'Elegir los Excel (varios juntos)'}
@@ -307,6 +328,10 @@ export function PaginaRolMaestro({ soloLectura }: { soloLectura: boolean }) {
             </div>
           </section>
         </>
+      )}
+
+      {armando && (
+        <ArmarRolVendedor vendedores={vendedores ?? []} onCerrar={() => setArmando(false)} />
       )}
     </div>
   )
