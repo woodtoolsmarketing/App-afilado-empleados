@@ -13,6 +13,9 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../nucleo/supabase'
 import { contadoresCotizacionesVentas } from '../servicios/fichasTecnicas'
 
+/** Milisegundos en un día, para medir días de calendario entre dos fechas. */
+const MS_POR_DIA = 86_400_000
+
 /**
  * El Tablero depende del rol. Administración ve SU tablero —las colas de trabajo
  * de la oficina—; admin y supervisor ven el del día (cómo viene la jornada y
@@ -97,6 +100,19 @@ function TableroVentas() {
   )
 }
 
+/**
+ * La pastilla de "¿cuándo entró?" por día de CALENDARIO (no 24 h corridas): hoy,
+ * ayer, o hace N días. Así "Hoy"/"Ayer" coinciden con el día real y no con un
+ * reloj de 24 horas (que a las 23 h decía "Hace 1 día" de algo de esta mañana).
+ */
+function PastillaEstado({ dias }: { dias: number | null }) {
+  if (dias === null) return <span className="pastilla roja">Sin usar</span>
+  if (dias === 0) return <span className="pastilla verde">Hoy</span>
+  if (dias === 1) return <span className="pastilla azul">Ayer</span>
+  if (dias <= 3) return <span className="pastilla azul">Hace {dias} días</span>
+  return <span className="pastilla ambar">Hace {dias} días</span>
+}
+
 /** Tablero del día: cómo viene la jornada y quién está usando la app. */
 function TableroDelDia({ puedeVer }: { puedeVer: (clave: ClaveFuncionPanel) => boolean }) {
   /**
@@ -109,6 +125,11 @@ function TableroDelDia({ puedeVer }: { puedeVer: (clave: ClaveFuncionPanel) => b
    * dejaban de hablar del mismo día.
    */
   const hoy = fechaLocalISO(new Date())
+  // Medianoche local de hoy, para medir "¿hace cuántos DÍAS de calendario entró?"
+  // reusando `fechaLocalISO` (el mismo criterio de día que usa todo el tablero).
+  const hoyMs = new Date(`${hoy}T00:00:00`).getTime()
+  const diasDesde = (iso: string) =>
+    Math.round((hoyMs - new Date(`${fechaLocalISO(new Date(iso))}T00:00:00`).getTime()) / MS_POR_DIA)
 
   const { data: jornadas } = useQuery({
     queryKey: ['jornadas-hoy', hoy],
@@ -260,6 +281,9 @@ function TableroDelDia({ puedeVer }: { puedeVer: (clave: ClaveFuncionPanel) => b
       <section className="tarjeta">
         <h2>¿Están entrando a la app?</h2>
 
+        {/* Scroll propio de la tarjeta: aunque crezca la lista de vendedores, se
+            ven todos sin que la tarjeta empuje el resto del tablero. */}
+        <div style={{ maxHeight: '24rem', overflowY: 'auto' }}>
         <table>
           <thead>
             <tr>
@@ -270,9 +294,7 @@ function TableroDelDia({ puedeVer }: { puedeVer: (clave: ClaveFuncionPanel) => b
           </thead>
           <tbody>
             {(sesiones ?? []).map((v) => {
-              const dias = v.ultima_conexion
-                ? Math.floor((Date.now() - new Date(v.ultima_conexion).getTime()) / 86_400_000)
-                : null
+              const dias = v.ultima_conexion ? diasDesde(v.ultima_conexion) : null
 
               return (
                 <tr key={v.perfil_id}>
@@ -307,21 +329,14 @@ function TableroDelDia({ puedeVer }: { puedeVer: (clave: ClaveFuncionPanel) => b
                     )}
                   </td>
                   <td>
-                    {dias === null ? (
-                      <span className="pastilla roja">Sin usar</span>
-                    ) : dias === 0 ? (
-                      <span className="pastilla verde">Hoy</span>
-                    ) : dias <= 3 ? (
-                      <span className="pastilla azul">Hace {dias} día{dias === 1 ? '' : 's'}</span>
-                    ) : (
-                      <span className="pastilla ambar">Hace {dias} días</span>
-                    )}
+                    <PastillaEstado dias={dias} />
                   </td>
                 </tr>
               )
             })}
           </tbody>
         </table>
+        </div>
       </section>
     </>
   )
