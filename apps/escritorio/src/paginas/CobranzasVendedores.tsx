@@ -6,9 +6,9 @@ import {
   type PlanillaCobranzasParaImprimir,
   type RenglonCobranza,
 } from '@woodtools/compartido'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ExcelJS from 'exceljs'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { supabase } from '../nucleo/supabase'
 import { obtenerImpresoraDeUsuario } from '../nucleo/impresora'
@@ -18,12 +18,16 @@ import { Icono } from '../componentes/Iconos'
  * Cobranzas de los vendedores.
  *
  * Lo que cobró cada vendedor, separado por DÍA y por VENDEDOR, para que la
- * oficina pueda ver qué rindió cada uno. Es sólo lectura: las cobranzas las
- * carga el vendedor desde la app (tabla `cobranzas`), acá nada más se miran.
+ * oficina pueda ver qué rindió cada uno.
  *
- * La RLS ya deja que la oficina (admin/supervisor/administración) lea las de
- * todos los vendedores; un vendedor sólo ve las suyas. Por eso esta página no
- * necesita ninguna función del servidor: consulta la tabla directo.
+ * Es EDITABLE para administración (ítem 8): se pueden agregar varias
+ * operaciones por cliente, corregir una existente o anularla (el borrado es
+ * una anulación: queda registrada, no se pierde). Todo pasa por las RPC
+ * `crear_cobranza` / `editar_cobranza` / `anular_cobranza`, que validan del
+ * lado del servidor; acá el botón se gatea con `esAdmin`.
+ *
+ * Pesos y dólares NO se suman: cada cobro va en su moneda y los subtotales se
+ * muestran separados ($ y US$, uno al lado del otro).
  */
 
 interface CobranzaFila {
@@ -39,8 +43,32 @@ interface CobranzaFila {
   retenciones: number | string
   comentarios: string | null
   creado_en: string
+  impreso_en: string | null
   moneda: string
   perfiles: { nombre_completo: string; codigo_vendedor: string | null } | null
+}
+
+interface VendedorOpcion {
+  id: string
+  nombre_completo: string
+  codigo_vendedor: string | null
+}
+
+/** Borrador del editor (alta o edición). Los montos son texto para dejar el campo vacío. */
+interface BorradorCobranza {
+  id?: string
+  vendedor_id: string
+  vendedor_nombre?: string
+  vendedor_lock: boolean
+  fecha: string
+  cliente_nombre: string
+  cliente_codigo: string
+  tipo_comprobante: 'factura' | 'presupuesto'
+  moneda: 'ARS' | 'USD'
+  cheque: string
+  efectivo: string
+  retenciones: string
+  comentarios: string
 }
 
 /** numeric de Postgres puede venir como string; se normaliza antes de sumar. */
@@ -65,6 +93,8 @@ interface Totales {
   retenciones: number
 }
 
+const ceroTotales = (): Totales => ({ total: 0, cheque: 0, efectivo: 0, retenciones: 0 })
+
 function sumar(cobros: CobranzaFila[]): Totales {
   return cobros.reduce(
     (acc, c) => ({
@@ -73,8 +103,16 @@ function sumar(cobros: CobranzaFila[]): Totales {
       efectivo: acc.efectivo + n(c.efectivo),
       retenciones: acc.retenciones + n(c.retenciones),
     }),
-    { total: 0, cheque: 0, efectivo: 0, retenciones: 0 },
+    ceroTotales(),
   )
+}
+
+/** Subtotales separados por moneda: pesos y dólares nunca se mezclan. */
+function totalesPorMoneda(cobros: CobranzaFila[]): { ars: Totales; usd: Totales } {
+  return {
+    ars: sumar(cobros.filter((c) => c.moneda !== 'USD')),
+    usd: sumar(cobros.filter((c) => c.moneda === 'USD')),
+  }
 }
 
 function nombreVendedor(c: CobranzaFila): string {
@@ -137,9 +175,12 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
   }, [])
   const [desde, setDesde] = useState(hace30)
   const [hasta, setHasta] = useState(hoy)
-  const [moneda, setMoneda] = useState<'ARS' | 'USD'>('ARS')
   const [exportando, setExportando] = useState(false)
   const [mensaje, setMensaje] = useState<string | null>(null)
+  const [editor, setEditor] = useState<BorradorCobranza | null>(null)
+  const [confirmar, setConfirmar] = useState<{ id: string; nombre: string } | null>(null)
+
+  const qc = useQueryClient()
 
   const { data: cobranzas, isLoading } = useQuery({
     queryKey: ['cobranzas-vendedores', desde, hasta],
@@ -147,8 +188,10 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
       const { data, error } = await supabase
         .from('cobranzas')
         .select(
-          'id, vendedor_id, fecha, cliente_codigo, cliente_nombre, tipo_comprobante, total, cheque, efectivo, retenciones, comentarios, creado_en, moneda, perfiles:vendedor_id ( nombre_completo, codigo_vendedor )',
+          'id, vendedor_id, fecha, cliente_codigo, cliente_nombre, tipo_comprobante, total, cheque, efectivo, retenciones, comentarios, creado_en, impreso_en, moneda, perfiles:vendedor_id ( nombre_completo, codigo_vendedor )',
         )
+        // Las anuladas no cuentan: no se listan, no suman, no se imprimen.
+        .is('anulada_en', null)
         .gte('fecha', desde)
         .lte('fecha', hasta)
         .order('fecha', { ascending: false })
@@ -159,39 +202,29 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
     },
   })
 
-  const fmt = (x: number) => formatearMoneda(x, moneda)
+  // Vendedores para el alta "suelta" (elegir a quién y qué día). Sólo admin.
+  const { data: vendedores } = useQuery({
+    queryKey: ['vendedores-para-cobranzas'],
+    enabled: esAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('perfiles')
+        .select('id, nombre_completo, codigo_vendedor')
+        .eq('estado', 'aprobado')
+        .order('nombre_completo')
+      if (error) throw error
+      return (data ?? []) as VendedorOpcion[]
+    },
+  })
 
-  // #13: pesos y dólares no se suman. Se muestra UNA moneda por vez (pesos por
-  // defecto): así el resumen, los totales del día y el Excel quedan siempre en
-  // una sola moneda —única forma de que un total tenga sentido—. Si el período
-  // tiene cobros en la otra moneda, un aviso lo dice y deja cambiar.
-  const cobranzasMoneda = useMemo(
-    () => (cobranzas ?? []).filter((c) => c.moneda === moneda),
-    [cobranzas, moneda],
-  )
-  const cobrosOtraMoneda = useMemo(
-    () => (cobranzas ?? []).filter((c) => c.moneda !== moneda).length,
-    [cobranzas, moneda],
-  )
+  const ars = (x: number) => formatearMoneda(x, 'ARS')
+  const usd = (x: number) => formatearMoneda(x, 'USD')
+  const money = (x: number, m: string) => formatearMoneda(x, m === 'USD' ? 'USD' : 'ARS')
 
-  // Para IMPRIMIR se usan TODOS los cobros del día+vendedor (las dos monedas): la
-  // impresión arma una planilla por (comprobante, moneda) y el sellado marca el
-  // día entero, así que debe cubrir lo que haya y no sólo la moneda que se mira.
-  const gruposCompletos = useMemo(() => {
-    const m = new Map<string, CobranzaFila[]>()
-    for (const c of cobranzas ?? []) {
-      const k = `${c.fecha}|${c.vendedor_id}`
-      const lista = m.get(k) ?? []
-      lista.push(c)
-      m.set(k, lista)
-    }
-    return m
-  }, [cobranzas])
-
-  /** fecha → (vendedor_id → cobros) de la moneda elegida, en el orden de la consulta. */
+  /** fecha → (vendedor_id → cobros), en el orden de la consulta (todas las monedas). */
   const porDia = useMemo(() => {
     const dias = new Map<string, Map<string, CobranzaFila[]>>()
-    for (const c of cobranzasMoneda) {
+    for (const c of cobranzas ?? []) {
       const porVend = dias.get(c.fecha) ?? new Map<string, CobranzaFila[]>()
       const lista = porVend.get(c.vendedor_id) ?? []
       lista.push(c)
@@ -199,34 +232,33 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
       dias.set(c.fecha, porVend)
     }
     return dias
-  }, [cobranzasMoneda])
+  }, [cobranzas])
 
-  /** Total del período por vendedor (moneda elegida), para el resumen de arriba. */
+  /** Total del período por vendedor, separado por moneda, para el resumen de arriba. */
   const resumenVendedores = useMemo(() => {
-    const porVend = new Map<string, { nombre: string; tot: Totales }>()
-    for (const c of cobranzasMoneda) {
-      const prev = porVend.get(c.vendedor_id)
-      const tot = prev?.tot ?? { total: 0, cheque: 0, efectivo: 0, retenciones: 0 }
-      porVend.set(c.vendedor_id, {
-        nombre: nombreVendedor(c),
-        tot: {
-          total: tot.total + n(c.total),
-          cheque: tot.cheque + n(c.cheque),
-          efectivo: tot.efectivo + n(c.efectivo),
-          retenciones: tot.retenciones + n(c.retenciones),
-        },
-      })
+    const m = new Map<string, { nombre: string; ars: Totales; usd: Totales }>()
+    for (const c of cobranzas ?? []) {
+      let e = m.get(c.vendedor_id)
+      if (!e) {
+        e = { nombre: nombreVendedor(c), ars: ceroTotales(), usd: ceroTotales() }
+        m.set(c.vendedor_id, e)
+      }
+      const t = c.moneda === 'USD' ? e.usd : e.ars
+      t.total += n(c.total)
+      t.cheque += n(c.cheque)
+      t.efectivo += n(c.efectivo)
+      t.retenciones += n(c.retenciones)
     }
-    return [...porVend.values()].sort((a, b) => b.tot.total - a.tot.total)
-  }, [cobranzasMoneda])
+    return [...m.values()].sort((a, b) => b.ars.total - a.ars.total || b.usd.total - a.usd.total)
+  }, [cobranzas])
 
-  const totalPeriodo = useMemo(() => sumar(cobranzasMoneda), [cobranzasMoneda])
+  const totalPeriodo = useMemo(() => totalesPorMoneda(cobranzas ?? []), [cobranzas])
+  const hayDolares = totalPeriodo.usd.total > 0
 
   /**
    * Imprimir las planillas de un vendedor en un día: la de FACTURA y la de
    * PRESUPUESTO (sólo las que tienen cobros) en UNA sola hoja A4, divididas por
-   * una línea. Es SÓLO de administradores —el botón se gatea con `esAdmin`,
-   * aunque otro rol tenga la vista—.
+   * una línea. Es SÓLO de administradores —el botón se gatea con `esAdmin`—.
    */
   const imprimir = useMutation({
     mutationFn: async ({ cobros, fecha }: { cobros: CobranzaFila[]; fecha: string }) => {
@@ -252,15 +284,13 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
       const r = await imprimirDoc(html, impresora, 'A4')
       if (!r.impreso) throw new Error(r.motivo ?? 'La impresora no confirmó el trabajo.')
 
-      // La planilla salió en papel: se sellan esos cobros como impresos para que
-      // el vendedor no pueda retocarlos después desde la app (ahí van a figurar
-      // con la pastilla IMPRESO). Best-effort: una impresión que sí salió no se
-      // desdice porque falle el sello; reimprimir lo vuelve a intentar.
+      // La planilla salió en papel: se sellan esos cobros como impresos. Best-effort.
       try {
         await supabase.rpc('marcar_cobranzas_impresas', {
           p_fechas: [fecha],
           p_vendedor_id: cobros[0]?.vendedor_id ?? null,
         })
+        void qc.invalidateQueries({ queryKey: ['cobranzas-vendedores'] })
       } catch {
         /* el papel ya salió; el sello se reintenta en la próxima impresión */
       }
@@ -273,19 +303,115 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
     onError: (e: Error) => setMensaje(e.message),
   })
 
+  /** Alta o edición del cobro (ítem 8). Validación real en el servidor. */
+  const guardar = useMutation({
+    mutationFn: async (b: BorradorCobranza) => {
+      const comun = {
+        p_tipo: b.tipo_comprobante,
+        p_cheque: Number(b.cheque) || 0,
+        p_efectivo: Number(b.efectivo) || 0,
+        p_retenciones: Number(b.retenciones) || 0,
+        p_comentarios: b.comentarios.trim() || null,
+        p_moneda: b.moneda,
+      }
+      if (b.id) {
+        const { error } = await supabase.rpc('editar_cobranza', { p_id: b.id, ...comun })
+        if (error) throw new Error(error.message)
+      } else {
+        const { error } = await supabase.rpc('crear_cobranza', {
+          p_vendedor_id: b.vendedor_id,
+          p_fecha: b.fecha,
+          p_cliente_nombre: b.cliente_nombre.trim(),
+          p_cliente_codigo: b.cliente_codigo.trim() || null,
+          ...comun,
+        })
+        if (error) throw new Error(error.message)
+      }
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['cobranzas-vendedores'] })
+      setEditor(null)
+      setMensaje('Cobro guardado.')
+    },
+    onError: (e: Error) => setMensaje(e.message),
+  })
+
+  /** Anular = soft-delete: queda registrado, no se pierde. */
+  const anular = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc('anular_cobranza', { p_id: id })
+      if (error) throw new Error(error.message)
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['cobranzas-vendedores'] })
+      setConfirmar(null)
+      setMensaje('Cobro anulado.')
+    },
+    onError: (e: Error) => setMensaje(e.message),
+  })
+
+  function abrirCrearSuelta() {
+    setEditor({
+      vendedor_id: '',
+      vendedor_lock: false,
+      fecha: hoy,
+      cliente_nombre: '',
+      cliente_codigo: '',
+      tipo_comprobante: 'factura',
+      moneda: 'ARS',
+      cheque: '',
+      efectivo: '',
+      retenciones: '',
+      comentarios: '',
+    })
+  }
+
+  function abrirCrearEnGrupo(cobros: CobranzaFila[], fecha: string) {
+    setEditor({
+      vendedor_id: cobros[0].vendedor_id,
+      vendedor_nombre: nombreVendedor(cobros[0]),
+      vendedor_lock: true,
+      fecha,
+      cliente_nombre: '',
+      cliente_codigo: '',
+      tipo_comprobante: 'factura',
+      moneda: 'ARS',
+      cheque: '',
+      efectivo: '',
+      retenciones: '',
+      comentarios: '',
+    })
+  }
+
+  function abrirEditar(c: CobranzaFila) {
+    setEditor({
+      id: c.id,
+      vendedor_id: c.vendedor_id,
+      vendedor_nombre: nombreVendedor(c),
+      vendedor_lock: true,
+      fecha: c.fecha,
+      cliente_nombre: c.cliente_nombre,
+      cliente_codigo: c.cliente_codigo ?? '',
+      tipo_comprobante: c.tipo_comprobante === 'presupuesto' ? 'presupuesto' : 'factura',
+      moneda: c.moneda === 'USD' ? 'USD' : 'ARS',
+      cheque: n(c.cheque) ? String(n(c.cheque)) : '',
+      efectivo: n(c.efectivo) ? String(n(c.efectivo)) : '',
+      retenciones: n(c.retenciones) ? String(n(c.retenciones)) : '',
+      comentarios: c.comentarios ?? '',
+    })
+  }
+
   /**
-   * Descargar el Excel. Es SÓLO para administradores, aunque la sección la vean
-   * otros roles: el botón ni aparece si no es admin (ver el `esAdmin &&` abajo).
-   * Como el archivo se arma en el navegador con lo ya cargado, el gateo es acá;
-   * no hay un endpoint aparte que haga falta cerrar.
+   * Descargar el Excel. Sólo administradores. Trae TODAS las monedas: la hoja de
+   * detalle tiene una columna Moneda, y el resumen separa pesos de dólares.
    */
   async function descargar() {
-    if (cobranzasMoneda.length === 0) return
+    if ((cobranzas?.length ?? 0) === 0) return
     setExportando(true)
     try {
       const libro = new ExcelJS.Workbook()
 
-      // Hoja 1: el detalle, un renglón por cobro.
+      // Hoja 1: el detalle, un renglón por cobro (con su moneda).
       const hoja = libro.addWorksheet('Cobranzas')
       hoja.columns = [
         { header: 'Fecha', key: 'fecha', width: 12 },
@@ -293,19 +419,21 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
         { header: 'Código', key: 'codigo', width: 10 },
         { header: 'Cliente', key: 'cliente', width: 34 },
         { header: 'Comprobante', key: 'comprobante', width: 13 },
+        { header: 'Moneda', key: 'moneda', width: 9 },
         { header: 'Total', key: 'total', width: 14 },
         { header: 'Cheque', key: 'cheque', width: 14 },
         { header: 'Efectivo', key: 'efectivo', width: 14 },
         { header: 'Retenciones', key: 'retenciones', width: 14 },
         { header: 'Comentarios', key: 'comentarios', width: 30 },
       ]
-      for (const c of cobranzasMoneda) {
+      for (const c of cobranzas ?? []) {
         hoja.addRow({
           fecha: c.fecha,
           vendedor: nombreVendedor(c),
           codigo: c.cliente_codigo ?? '',
           cliente: c.cliente_nombre,
           comprobante: c.tipo_comprobante === 'factura' ? 'FACTURA' : 'PRESUPUESTO',
+          moneda: c.moneda === 'USD' ? 'US$' : '$',
           total: n(c.total),
           cheque: n(c.cheque),
           efectivo: n(c.efectivo),
@@ -314,40 +442,45 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
         })
       }
 
-      // Hoja 2: el total del período por vendedor.
+      // Hoja 2: el total del período por vendedor, con pesos y dólares separados.
       const resumen = libro.addWorksheet('Resumen')
       resumen.columns = [
         { header: 'Vendedor', key: 'vendedor', width: 28 },
-        { header: 'Total', key: 'total', width: 14 },
-        { header: 'Cheque', key: 'cheque', width: 14 },
-        { header: 'Efectivo', key: 'efectivo', width: 14 },
-        { header: 'Retenciones', key: 'retenciones', width: 14 },
+        { header: 'Total $', key: 'total_ars', width: 14 },
+        { header: 'Cheque $', key: 'cheque', width: 14 },
+        { header: 'Efectivo $', key: 'efectivo', width: 14 },
+        { header: 'Retenciones $', key: 'retenciones', width: 14 },
+        { header: 'Total US$', key: 'total_usd', width: 14 },
       ]
       for (const v of resumenVendedores) {
         resumen.addRow({
           vendedor: v.nombre,
-          total: v.tot.total,
-          cheque: v.tot.cheque,
-          efectivo: v.tot.efectivo,
-          retenciones: v.tot.retenciones,
+          total_ars: v.ars.total,
+          cheque: v.ars.cheque,
+          efectivo: v.ars.efectivo,
+          retenciones: v.ars.retenciones,
+          total_usd: v.usd.total,
         })
       }
       const totalRow = resumen.addRow({
         vendedor: 'Total general',
-        total: totalPeriodo.total,
-        cheque: totalPeriodo.cheque,
-        efectivo: totalPeriodo.efectivo,
-        retenciones: totalPeriodo.retenciones,
+        total_ars: totalPeriodo.ars.total,
+        cheque: totalPeriodo.ars.cheque,
+        efectivo: totalPeriodo.ars.efectivo,
+        retenciones: totalPeriodo.ars.retenciones,
+        total_usd: totalPeriodo.usd.total,
       })
       totalRow.font = { bold: true }
 
-      // Formato de moneda (la elegida) y encabezados en negrita en las dos hojas.
-      const numFmtMoneda = moneda === 'USD' ? '"US$ "#,##0.00' : '"$"#,##0.00'
-      for (const h of [hoja, resumen]) {
-        h.getRow(1).font = { bold: true }
-        for (const k of ['total', 'cheque', 'efectivo', 'retenciones']) {
-          h.getColumn(k).numFmt = numFmtMoneda
-        }
+      // Formato numérico (el símbolo de moneda va en su columna, no en el número).
+      const numFmt = '#,##0.00'
+      hoja.getRow(1).font = { bold: true }
+      for (const k of ['total', 'cheque', 'efectivo', 'retenciones']) {
+        hoja.getColumn(k).numFmt = numFmt
+      }
+      resumen.getRow(1).font = { bold: true }
+      for (const k of ['total_ars', 'cheque', 'efectivo', 'retenciones', 'total_usd']) {
+        resumen.getColumn(k).numFmt = numFmt
       }
 
       const buffer = await libro.xlsx.writeBuffer()
@@ -357,7 +490,7 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
       const url = URL.createObjectURL(blob)
       const enlace = document.createElement('a')
       enlace.href = url
-      enlace.download = `cobranzas-${moneda === 'USD' ? 'dolares' : 'pesos'}-${desde}-a-${hasta}.xlsx`
+      enlace.download = `cobranzas-${desde}-a-${hasta}.xlsx`
       enlace.click()
       URL.revokeObjectURL(url)
     } finally {
@@ -370,26 +503,9 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
       <header className="encabezado-pagina">
         <div>
           <h1>Cobranzas de los vendedores</h1>
-          <p>Lo que cobró cada vendedor, separado por día. Lo carga el vendedor desde la app.</p>
+          <p>Lo que cobró cada vendedor, separado por día. Se puede agregar, corregir o anular.</p>
         </div>
         <div className="acciones" style={{ gap: 10, alignItems: 'flex-end' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12 }}>
-            <span style={{ color: 'var(--tinta-suave)' }}>Moneda</span>
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button
-                className={moneda === 'ARS' ? 'chico primario' : 'chico'}
-                onClick={() => setMoneda('ARS')}
-              >
-                $ Pesos
-              </button>
-              <button
-                className={moneda === 'USD' ? 'chico primario' : 'chico'}
-                onClick={() => setMoneda('USD')}
-              >
-                US$ Dólares
-              </button>
-            </div>
-          </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12 }}>
             <span style={{ color: 'var(--tinta-suave)' }}>Desde</span>
             <input type="date" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} />
@@ -398,17 +514,19 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
             <span style={{ color: 'var(--tinta-suave)' }}>Hasta</span>
             <input type="date" value={hasta} min={desde} onChange={(e) => setHasta(e.target.value)} />
           </label>
-          {/* Descargar el archivo es SÓLO de administradores, aunque la sección
-              la vea otro rol: por eso el botón se gatea con `esAdmin` y no con el
-              permiso de la sección. */}
           {esAdmin && (
-            <button
-              className="primario"
-              disabled={exportando || cobranzasMoneda.length === 0}
-              onClick={() => void descargar()}
-            >
-              {exportando ? 'Generando…' : <><Icono nombre="descargar" tamano={16} /> Descargar Excel</>}
-            </button>
+            <>
+              <button className="chico" onClick={abrirCrearSuelta}>
+                <Icono nombre="agregar" tamano={16} /> Agregar cobranza
+              </button>
+              <button
+                className="primario"
+                disabled={exportando || (cobranzas?.length ?? 0) === 0}
+                onClick={() => void descargar()}
+              >
+                {exportando ? 'Generando…' : <><Icono nombre="descargar" tamano={16} /> Descargar Excel</>}
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -416,19 +534,6 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
       {mensaje && (
         <div className="aviso" role="status" style={{ marginBottom: 14 }}>
           {mensaje}
-        </div>
-      )}
-
-      {/* Aviso de cobros en la OTRA moneda: la página muestra una sola moneda por
-          vez para que los totales sean válidos; esto evita que pasen inadvertidos. */}
-      {cobrosOtraMoneda > 0 && (
-        <div className="aviso" role="status" style={{ marginBottom: 14 }}>
-          Hay {cobrosOtraMoneda} cobro{cobrosOtraMoneda === 1 ? '' : 's'} en{' '}
-          {moneda === 'ARS' ? 'dólares (US$)' : 'pesos ($)'} en este período, que no entra
-          {cobrosOtraMoneda === 1 ? '' : 'n'} en estos totales.{' '}
-          <button className="chico" onClick={() => setMoneda(moneda === 'ARS' ? 'USD' : 'ARS')}>
-            Ver en {moneda === 'ARS' ? 'US$' : '$'}
-          </button>
         </div>
       )}
 
@@ -440,25 +545,20 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
         <div className="tarjeta">
           <p className="vacio">No hay cobranzas registradas en ese período.</p>
         </div>
-      ) : cobranzasMoneda.length === 0 ? (
-        <div className="tarjeta">
-          <p className="vacio">
-            No hay cobros en {moneda === 'USD' ? 'dólares (US$)' : 'pesos ($)'} en este período.
-          </p>
-        </div>
       ) : (
         <>
-          {/* Resumen del período: cuánto cobró cada vendedor en total. */}
+          {/* Resumen del período: cuánto cobró cada vendedor. Dólares en su columna. */}
           <section className="tarjeta" style={{ marginBottom: 18 }}>
             <h2>Resumen del período</h2>
             <table>
               <thead>
                 <tr>
                   <th>Vendedor</th>
-                  <th style={{ textAlign: 'right' }}>Total</th>
+                  <th style={{ textAlign: 'right' }}>Total $</th>
                   <th style={{ textAlign: 'right' }}>Cheque</th>
                   <th style={{ textAlign: 'right' }}>Efectivo</th>
                   <th style={{ textAlign: 'right' }}>Retenciones</th>
+                  {hayDolares && <th style={{ textAlign: 'right' }}>Total US$</th>}
                 </tr>
               </thead>
               <tbody>
@@ -466,17 +566,22 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                   <tr key={v.nombre}>
                     <td>{v.nombre}</td>
                     <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                      {fmt(v.tot.total)}
+                      {v.ars.total > 0 ? ars(v.ars.total) : '—'}
                     </td>
                     <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                      {v.tot.cheque > 0 ? fmt(v.tot.cheque) : '—'}
+                      {v.ars.cheque > 0 ? ars(v.ars.cheque) : '—'}
                     </td>
                     <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                      {v.tot.efectivo > 0 ? fmt(v.tot.efectivo) : '—'}
+                      {v.ars.efectivo > 0 ? ars(v.ars.efectivo) : '—'}
                     </td>
                     <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                      {v.tot.retenciones > 0 ? fmt(v.tot.retenciones) : '—'}
+                      {v.ars.retenciones > 0 ? ars(v.ars.retenciones) : '—'}
                     </td>
+                    {hayDolares && (
+                      <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                        {v.usd.total > 0 ? usd(v.usd.total) : '—'}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -486,17 +591,22 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                     <strong>Total general</strong>
                   </td>
                   <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                    <strong>{fmt(totalPeriodo.total)}</strong>
+                    <strong>{ars(totalPeriodo.ars.total)}</strong>
                   </td>
                   <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                    {totalPeriodo.cheque > 0 ? fmt(totalPeriodo.cheque) : '—'}
+                    {totalPeriodo.ars.cheque > 0 ? ars(totalPeriodo.ars.cheque) : '—'}
                   </td>
                   <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                    {totalPeriodo.efectivo > 0 ? fmt(totalPeriodo.efectivo) : '—'}
+                    {totalPeriodo.ars.efectivo > 0 ? ars(totalPeriodo.ars.efectivo) : '—'}
                   </td>
                   <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                    {totalPeriodo.retenciones > 0 ? fmt(totalPeriodo.retenciones) : '—'}
+                    {totalPeriodo.ars.retenciones > 0 ? ars(totalPeriodo.ars.retenciones) : '—'}
                   </td>
+                  {hayDolares && (
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                      <strong>{usd(totalPeriodo.usd.total)}</strong>
+                    </td>
+                  )}
                 </tr>
               </tfoot>
             </table>
@@ -505,7 +615,7 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
           {/* El detalle, día por día (del más nuevo al más viejo). */}
           {[...porDia.entries()].map(([fecha, porVend]) => {
             const delDia = [...porVend.values()].flat()
-            const totDia = sumar(delDia)
+            const totDia = totalesPorMoneda(delDia)
             return (
               <section className="tarjeta" key={fecha} style={{ marginBottom: 18 }}>
                 <div
@@ -519,12 +629,18 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                 >
                   <h2 style={{ textTransform: 'capitalize', margin: 0 }}>{diaLargo(fecha)}</h2>
                   <span style={{ color: 'var(--tinta-suave)', fontSize: 14 }}>
-                    Total del día: <strong>{fmt(totDia.total)}</strong>
+                    Total del día: <strong>{ars(totDia.ars.total)}</strong>
+                    {totDia.usd.total > 0 && (
+                      <>
+                        {' · '}
+                        <strong>{usd(totDia.usd.total)}</strong>
+                      </>
+                    )}
                   </span>
                 </div>
 
                 {[...porVend.values()].map((cobros) => {
-                  const tot = sumar(cobros)
+                  const porM = totalesPorMoneda(cobros)
                   return (
                     <div key={cobros[0].vendedor_id} style={{ marginTop: 14 }}>
                       <div
@@ -547,28 +663,24 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                             }}
                           >
                             {cobros.length} {cobros.length === 1 ? 'cobro' : 'cobros'} ·{' '}
-                            {fmt(tot.total)}
+                            {ars(porM.ars.total)}
+                            {porM.usd.total > 0 ? ` · ${usd(porM.usd.total)}` : ''}
                           </span>
                         </h3>
-                        {/* Imprimir las planillas (factura/presupuesto, A5) es SÓLO de
-                            administradores, aunque la vista la tenga otro rol. */}
-                        {esAdmin ? (
-                          <button
-                            className="chico"
-                            disabled={imprimir.isPending}
-                            // Imprime TODAS las monedas del día+vendedor, no sólo la
-                            // que se está viendo (el sellado marca el día entero).
-                            onClick={() =>
-                              imprimir.mutate({
-                                cobros:
-                                  gruposCompletos.get(`${fecha}|${cobros[0].vendedor_id}`) ?? cobros,
-                                fecha,
-                              })
-                            }
-                          >
-                            {imprimir.isPending ? 'Imprimiendo…' : <><Icono nombre="imprimir" tamano={16} /> Imprimir planillas</>}
-                          </button>
-                        ) : null}
+                        {esAdmin && (
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button className="chico" onClick={() => abrirCrearEnGrupo(cobros, fecha)}>
+                              <Icono nombre="agregar" tamano={15} /> Agregar
+                            </button>
+                            <button
+                              className="chico"
+                              disabled={imprimir.isPending}
+                              onClick={() => imprimir.mutate({ cobros, fecha })}
+                            >
+                              {imprimir.isPending ? 'Imprimiendo…' : <><Icono nombre="imprimir" tamano={16} /> Imprimir planillas</>}
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <table style={{ fontSize: 13 }}>
                         <thead>
@@ -580,6 +692,7 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                             <th style={{ textAlign: 'right', width: 110 }}>Efectivo</th>
                             <th style={{ textAlign: 'right', width: 110 }}>Retenciones</th>
                             <th>Comentarios</th>
+                            {esAdmin && <th style={{ width: 92 }} />}
                           </tr>
                         </thead>
                         <tbody>
@@ -594,43 +707,100 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
                                 >
                                   {c.tipo_comprobante === 'factura' ? 'FACTURA' : 'PRESUPUESTO'}
                                 </small>
+                                {c.moneda === 'USD' && (
+                                  <small className="pastilla" style={{ marginLeft: 4 }}>
+                                    US$
+                                  </small>
+                                )}
+                                {c.impreso_en && (
+                                  <small className="pastilla" style={{ marginLeft: 4 }}>
+                                    IMPRESO
+                                  </small>
+                                )}
                               </td>
                               <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                                {fmt(n(c.total))}
+                                {money(n(c.total), c.moneda)}
                               </td>
                               <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                                {n(c.cheque) > 0 ? fmt(n(c.cheque)) : '—'}
+                                {n(c.cheque) > 0 ? money(n(c.cheque), c.moneda) : '—'}
                               </td>
                               <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                                {n(c.efectivo) > 0 ? fmt(n(c.efectivo)) : '—'}
+                                {n(c.efectivo) > 0 ? money(n(c.efectivo), c.moneda) : '—'}
                               </td>
                               <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                                {n(c.retenciones) > 0 ? fmt(n(c.retenciones)) : '—'}
+                                {n(c.retenciones) > 0 ? money(n(c.retenciones), c.moneda) : '—'}
                               </td>
                               <td style={{ color: 'var(--tinta-suave)' }}>{c.comentarios ?? ''}</td>
+                              {esAdmin && (
+                                <td>
+                                  <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                                    <button
+                                      className="chico"
+                                      title="Corregir este cobro"
+                                      onClick={() => abrirEditar(c)}
+                                    >
+                                      <Icono nombre="ediciones" tamano={15} />
+                                    </button>
+                                    <button
+                                      className="chico"
+                                      title="Anular este cobro"
+                                      onClick={() =>
+                                        setConfirmar({ id: c.id, nombre: c.cliente_nombre })
+                                      }
+                                    >
+                                      <Icono nombre="papelera" tamano={15} />
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
                             </tr>
                           ))}
                         </tbody>
                         <tfoot>
-                          <tr>
-                            <td />
-                            <td style={{ textAlign: 'right' }}>
-                              <strong>Subtotal</strong>
-                            </td>
-                            <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                              <strong>{fmt(tot.total)}</strong>
-                            </td>
-                            <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                              {tot.cheque > 0 ? fmt(tot.cheque) : '—'}
-                            </td>
-                            <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                              {tot.efectivo > 0 ? fmt(tot.efectivo) : '—'}
-                            </td>
-                            <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                              {tot.retenciones > 0 ? fmt(tot.retenciones) : '—'}
-                            </td>
-                            <td />
-                          </tr>
+                          {porM.ars.total > 0 && (
+                            <tr>
+                              <td />
+                              <td style={{ textAlign: 'right' }}>
+                                <strong>Subtotal $</strong>
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                <strong>{ars(porM.ars.total)}</strong>
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                {porM.ars.cheque > 0 ? ars(porM.ars.cheque) : '—'}
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                {porM.ars.efectivo > 0 ? ars(porM.ars.efectivo) : '—'}
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                {porM.ars.retenciones > 0 ? ars(porM.ars.retenciones) : '—'}
+                              </td>
+                              <td />
+                              {esAdmin && <td />}
+                            </tr>
+                          )}
+                          {porM.usd.total > 0 && (
+                            <tr>
+                              <td />
+                              <td style={{ textAlign: 'right' }}>
+                                <strong>Subtotal US$</strong>
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                <strong>{usd(porM.usd.total)}</strong>
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                {porM.usd.cheque > 0 ? usd(porM.usd.cheque) : '—'}
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                {porM.usd.efectivo > 0 ? usd(porM.usd.efectivo) : '—'}
+                              </td>
+                              <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                {porM.usd.retenciones > 0 ? usd(porM.usd.retenciones) : '—'}
+                              </td>
+                              <td />
+                              {esAdmin && <td />}
+                            </tr>
+                          )}
                         </tfoot>
                       </table>
                     </div>
@@ -641,6 +811,244 @@ export function PaginaCobranzasVendedores({ esAdmin }: { esAdmin: boolean }) {
           })}
         </>
       )}
+
+      {editor && (
+        <EditorCobranza
+          borrador={editor}
+          vendedores={vendedores ?? []}
+          guardando={guardar.isPending}
+          onCambiar={setEditor}
+          onCancelar={() => setEditor(null)}
+          onGuardar={() => guardar.mutate(editor)}
+        />
+      )}
+
+      {confirmar && (
+        <ModalPanel titulo="Anular cobro" onCerrar={() => setConfirmar(null)}>
+          <p>
+            ¿Anular el cobro de <strong>{confirmar.nombre}</strong>? Queda registrado como anulado
+            (no se borra), pero deja de contar y de aparecer en las planillas.
+          </p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="chico" onClick={() => setConfirmar(null)} disabled={anular.isPending}>
+              Cancelar
+            </button>
+            <button
+              className="primario"
+              onClick={() => anular.mutate(confirmar.id)}
+              disabled={anular.isPending}
+            >
+              {anular.isPending ? 'Anulando…' : 'Anular cobro'}
+            </button>
+          </div>
+        </ModalPanel>
+      )}
     </>
+  )
+}
+
+/** Ventana modal simple del panel (Electron no soporta window.confirm/prompt). */
+function ModalPanel({
+  titulo,
+  onCerrar,
+  children,
+}: {
+  titulo: string
+  onCerrar: () => void
+  children: ReactNode
+}) {
+  return (
+    <div
+      onClick={onCerrar}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,.45)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 1000,
+        padding: 16,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="tarjeta"
+        style={{ maxWidth: 540, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}
+      >
+        <h2 style={{ marginTop: 0 }}>{titulo}</h2>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function EditorCobranza({
+  borrador,
+  vendedores,
+  guardando,
+  onCambiar,
+  onCancelar,
+  onGuardar,
+}: {
+  borrador: BorradorCobranza
+  vendedores: VendedorOpcion[]
+  guardando: boolean
+  onCambiar: (b: BorradorCobranza) => void
+  onCancelar: () => void
+  onGuardar: () => void
+}) {
+  const set = (campo: Partial<BorradorCobranza>) => onCambiar({ ...borrador, ...campo })
+  const esEdicion = Boolean(borrador.id)
+  const montoOk =
+    (Number(borrador.cheque) || 0) +
+      (Number(borrador.efectivo) || 0) +
+      (Number(borrador.retenciones) || 0) >
+    0
+  const puedeGuardar =
+    borrador.cliente_nombre.trim().length > 0 && borrador.vendedor_id.length > 0 && montoOk
+  const textoBotonGuardar = esEdicion ? 'Guardar cambios' : 'Agregar cobro'
+  const campo: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 13 }
+  const etiqueta: CSSProperties = { color: 'var(--tinta-suave)', fontSize: 12 }
+
+  return (
+    <ModalPanel titulo={esEdicion ? 'Corregir cobro' : 'Agregar cobranza'} onCerrar={onCancelar}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {/* Vendedor: fijo si viene de un grupo o es edición; elegible en alta suelta. */}
+        <label style={campo}>
+          <span style={etiqueta}>Vendedor</span>
+          {borrador.vendedor_lock ? (
+            <strong>{borrador.vendedor_nombre}</strong>
+          ) : (
+            <select
+              value={borrador.vendedor_id}
+              onChange={(e) => set({ vendedor_id: e.target.value })}
+            >
+              <option value="">Elegí un vendedor…</option>
+              {vendedores.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.nombre_completo}
+                  {v.codigo_vendedor ? ` (#${v.codigo_vendedor})` : ''}
+                </option>
+              ))}
+            </select>
+          )}
+        </label>
+
+        <label style={campo}>
+          <span style={etiqueta}>Fecha</span>
+          {esEdicion || borrador.vendedor_lock ? (
+            <strong>{formatearFechaCorta(`${borrador.fecha}T12:00:00`)}</strong>
+          ) : (
+            <input type="date" value={borrador.fecha} onChange={(e) => set({ fecha: e.target.value })} />
+          )}
+        </label>
+
+        <div style={{ display: 'flex', gap: 10 }}>
+          <label style={{ ...campo, flex: 2 }}>
+            <span style={etiqueta}>Cliente</span>
+            <input
+              type="text"
+              value={borrador.cliente_nombre}
+              onChange={(e) => set({ cliente_nombre: e.target.value })}
+              placeholder="Nombre del cliente"
+            />
+          </label>
+          <label style={{ ...campo, flex: 1 }}>
+            <span style={etiqueta}>Código</span>
+            <input
+              type="text"
+              value={borrador.cliente_codigo}
+              onChange={(e) => set({ cliente_codigo: e.target.value })}
+              placeholder="opcional"
+            />
+          </label>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10 }}>
+          <label style={{ ...campo, flex: 1 }}>
+            <span style={etiqueta}>Comprobante</span>
+            <select
+              value={borrador.tipo_comprobante}
+              onChange={(e) => set({ tipo_comprobante: e.target.value as 'factura' | 'presupuesto' })}
+            >
+              <option value="factura">Factura</option>
+              <option value="presupuesto">Presupuesto</option>
+            </select>
+          </label>
+          <label style={{ ...campo, flex: 1 }}>
+            <span style={etiqueta}>Moneda</span>
+            <select
+              value={borrador.moneda}
+              onChange={(e) => set({ moneda: e.target.value as 'ARS' | 'USD' })}
+            >
+              <option value="ARS">$ Pesos</option>
+              <option value="USD">US$ Dólares</option>
+            </select>
+          </label>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10 }}>
+          <label style={{ ...campo, flex: 1 }}>
+            <span style={etiqueta}>Cheque</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              value={borrador.cheque}
+              onChange={(e) => set({ cheque: e.target.value })}
+              placeholder="0"
+            />
+          </label>
+          <label style={{ ...campo, flex: 1 }}>
+            <span style={etiqueta}>Efectivo</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              value={borrador.efectivo}
+              onChange={(e) => set({ efectivo: e.target.value })}
+              placeholder="0"
+            />
+          </label>
+          <label style={{ ...campo, flex: 1 }}>
+            <span style={etiqueta}>Retenciones</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              value={borrador.retenciones}
+              onChange={(e) => set({ retenciones: e.target.value })}
+              placeholder="0"
+            />
+          </label>
+        </div>
+
+        <label style={campo}>
+          <span style={etiqueta}>Comentarios</span>
+          <textarea
+            rows={2}
+            value={borrador.comentarios}
+            onChange={(e) => set({ comentarios: e.target.value })}
+            placeholder="opcional"
+          />
+        </label>
+
+        {!montoOk && (
+          <span style={{ color: 'var(--tinta-suave)', fontSize: 12 }}>
+            Poné cuánto cobró, en cheque, efectivo o retención.
+          </span>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
+          <button className="chico" onClick={onCancelar} disabled={guardando}>
+            Cancelar
+          </button>
+          <button className="primario" onClick={onGuardar} disabled={guardando || !puedeGuardar}>
+            {guardando ? 'Guardando…' : textoBotonGuardar}
+          </button>
+        </div>
+      </div>
+    </ModalPanel>
   )
 }
