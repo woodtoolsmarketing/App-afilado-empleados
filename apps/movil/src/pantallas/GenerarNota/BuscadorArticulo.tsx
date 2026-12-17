@@ -1,4 +1,5 @@
 import {
+  cabezalAfiladoComoCuchilla,
   caracteristicasDeArticulo,
   descripcionSugerida,
   esDescripcionSugerida,
@@ -25,6 +26,7 @@ import {
   ScrollView,
   Text,
   View,
+  type AlertButton,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -63,6 +65,7 @@ export function BuscadorArticulo({
   item,
   alElegir,
   alEsperaImportacion,
+  alConsultarParaAdaptar,
   tipoCambio,
   error,
 }: {
@@ -70,6 +73,8 @@ export function BuscadorArticulo({
   alElegir: (cambios: Partial<FormularioItemNota>) => void
   /** Se llama al elegir un artículo SIN stock cuando el cliente espera la importación. */
   alEsperaImportacion?: () => void
+  /** Se llama al elegir una CUCHILLA sin stock para consultar si se puede adaptar. */
+  alConsultarParaAdaptar?: () => void
   /** Para mostrar en pesos lo que la lista tiene en dólares. */
   tipoCambio: number
   error?: string
@@ -145,6 +150,7 @@ export function BuscadorArticulo({
           item={item}
           tipoCambio={tipoCambio}
           alEsperaImportacion={alEsperaImportacion}
+          alConsultarParaAdaptar={alConsultarParaAdaptar}
           alElegir={(cambios) => {
             alElegir(cambios)
             setAbierto(false)
@@ -164,12 +170,14 @@ function VentanaBusqueda({
   item,
   alElegir,
   alEsperaImportacion,
+  alConsultarParaAdaptar,
   alCerrar,
   tipoCambio,
 }: {
   item: FormularioItemNota
   alElegir: (cambios: Partial<FormularioItemNota>) => void
   alEsperaImportacion?: () => void
+  alConsultarParaAdaptar?: () => void
   alCerrar: () => void
   tipoCambio: number
 }) {
@@ -338,20 +346,37 @@ function VentanaBusqueda({
 
     // Sin stock: antes no se podía elegir. Ahora se pregunta si el cliente espera la
     // importación; si dice que sí, se carga igual y se marca la observación.
+    //
+    // Para las CUCHILLAS hay una salida más (#3): en vez de importarla, se puede
+    // consultar si se adapta una que ya haya. Es una opción SÓLO de cuchillas,
+    // así que el botón aparece nada más cuando el artículo lo es.
     if (nivelDeStock(a.stock) === 'agotado') {
+      const esCuchilla = item.herramienta === 'cuchilla' || cabezalAfiladoComoCuchilla(item)
+      const opciones: AlertButton[] = [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Sí, espera importación',
+          onPress: () => {
+            cargar()
+            alEsperaImportacion?.()
+          },
+        },
+      ]
+      if (esCuchilla) {
+        opciones.push({
+          text: 'Consultar para adaptar',
+          onPress: () => {
+            cargar()
+            alConsultarParaAdaptar?.()
+          },
+        })
+      }
       Alert.alert(
         `${a.codigo} no tiene stock`,
-        '¿El cliente espera la importación?',
-        [
-          { text: 'No', style: 'cancel' },
-          {
-            text: 'Sí, espera importación',
-            onPress: () => {
-              cargar()
-              alEsperaImportacion?.()
-            },
-          },
-        ],
+        esCuchilla
+          ? '¿El cliente espera la importación, o lo consultás para adaptar una cuchilla?'
+          : '¿El cliente espera la importación?',
+        opciones,
         { cancelable: true },
       )
       return

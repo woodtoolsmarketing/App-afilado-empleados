@@ -602,7 +602,19 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
   // la observación fija una sola vez, ocupando el primer renglón vacío (y manteniendo
   // el vacío final que usa `escribirObservacion` para seguir sumando).
   function marcarEsperaImportacion() {
-    const etiqueta = 'Espera importación'
+    agregarObservacionFija('Espera importación')
+  }
+
+  // Cuchilla sin stock que se va a consultar para adaptar (#3): deja la misma
+  // marca que "Espera importación", en un renglón de observación, para que salga
+  // impresa y la oficina sepa que esa cuchilla hay que consultarla.
+  function marcarConsultarAdaptar() {
+    agregarObservacionFija('Consultar para adaptar')
+  }
+
+  // Agrega una observación FIJA una sola vez, ocupando el primer renglón vacío (y
+  // manteniendo el vacío final que usa `escribirObservacion` para seguir sumando).
+  function agregarObservacionFija(etiqueta: string) {
     setObservaciones((previas) => {
       if (previas.some((o) => o.trim().toLowerCase() === etiqueta.toLowerCase())) return previas
       const nuevas = previas.slice()
@@ -2011,6 +2023,7 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                           item={renglon}
                           alCambiar={cambiarItem}
                           alEsperaImportacion={marcarEsperaImportacion}
+                          alConsultarParaAdaptar={marcarConsultarAdaptar}
                           errores={errores}
                           tipoCambio={cambioEnUso}
                         />
@@ -2694,6 +2707,7 @@ function FormularioVenta({
   item,
   alCambiar,
   alEsperaImportacion,
+  alConsultarParaAdaptar,
   errores,
   tipoCambio,
 }: {
@@ -2701,6 +2715,8 @@ function FormularioVenta({
   alCambiar: (c: Partial<FormularioItemNota>) => void
   /** Se llama al elegir un artículo SIN stock cuando el cliente espera la importación. */
   alEsperaImportacion?: () => void
+  /** Se llama al elegir una CUCHILLA sin stock para consultar si se puede adaptar. */
+  alConsultarParaAdaptar?: () => void
   errores: Record<string, string | undefined>
   tipoCambio: number
 }) {
@@ -2850,6 +2866,7 @@ function FormularioVenta({
         item={item}
         alElegir={alCambiar}
         alEsperaImportacion={alEsperaImportacion}
+        alConsultarParaAdaptar={alConsultarParaAdaptar}
         tipoCambio={tipoCambio}
         error={errores.codigo_herramienta}
       />
