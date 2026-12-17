@@ -1485,6 +1485,15 @@ function codigosDeComputoImpresos(i: Record<string, any>): string[] {
   return i.codigo_herramienta ? [i.codigo_herramienta] : []
 }
 
+/**
+ * Códigos de rectificado de sierra que la fábrica pide ver SIEMPRE en la columna
+ * de RECTIFICADO, aunque el renglón haya quedado marcado como "afilado": son
+ * operaciones de rectificado (del Ø exterior, del lateral) que el catálogo
+ * sugiere como rectificado. Se fuerza la COLUMNA, no el precio (que ya está
+ * guardado). Espeja `servicioNormalizadoDeFresa` para la fresa.
+ */
+const CODIGOS_RECTIFICADO_SIERRA = new Set(['8003', '8007', '8012', '8025'])
+
 export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImprimir {
   const items: Array<Record<string, any>> = nota.items ?? []
   const d = (i: Record<string, any>, k: string) => String(i.detalle?.[k] ?? '')
@@ -1650,7 +1659,15 @@ export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImpr
       // Las casillas de operación llevan la CANTIDAD de dientes, no un tilde:
       // es el mismo número que se computa del otro lado de la hoja, y así el
       // taller no tiene que cruzar las dos tablas para saber cuántos son.
-      const lineas = lineasDeComputo(computoDeFila(i))
+      // Rectificado de sierra que va SIEMPRE en la columna de RECTIFICADO aunque
+      // el renglón diga "afilado": se fuerza la columna (no el precio, que ya está
+      // guardado) mirando el código de cómputo. Espeja la normalización de la fresa.
+      const servicioColumna =
+        i.servicio === 'afilado' &&
+        codigosDeComputoImpresos(i).some((c) => CODIGOS_RECTIFICADO_SIERRA.has(String(c)))
+          ? 'rectificado'
+          : i.servicio
+      const lineas = lineasDeComputo(computoDeFila({ ...i, servicio: servicioColumna }))
       const dientesDe = (concepto: 'afilado' | 'rectificado' | 'reparacion') =>
         lineas.find((l) => l.concepto === concepto)?.cantidad ?? 0
 
@@ -1705,8 +1722,8 @@ export function notaImprimibleDesdeFila(nota: Record<string, any>): NotaParaImpr
           sufijoMecanizado +
           sufijoAfiladoMecha +
           sufijoDientesRotos,
-        afilado: trabajo(i.servicio === 'afilado', 'afilado'),
-        rectificado: trabajo(i.servicio === 'rectificado', 'rectificado'),
+        afilado: trabajo(servicioColumna === 'afilado', 'afilado'),
+        rectificado: trabajo(servicioColumna === 'rectificado', 'rectificado'),
         // También cuando se reparan los dientes rotos de una herramienta que
         // vino a afilar: sobre esa pieza se hacen las dos operaciones, y la
         // casilla de reparación lleva sólo los dientes rotos.
