@@ -2396,7 +2396,7 @@ export function PantallaGenerarNota({ navigation, route }: PropsPantalla<'Genera
                   caracteres es lo que entra en esa columna: más no se imprime,
                   se corta, así que se frena acá y no en el papel. */}
               <View style={estilos.observaciones}>
-                <Text style={estilos.observacionesTitulo}>OBSERVACIONES</Text>
+                <Text style={estilos.observacionesTitulo}>📝 OBSERVACIONES DE LA NOTA</Text>
 
                 {observaciones.map((texto, i) => (
                   <View key={i} style={estilos.observacion}>
@@ -3075,9 +3075,12 @@ const usarEstilos = hojaDeTema((t) => ({
     color: t.colores.tintaSuave,
   },
 
+  // Recuadro DESTACADO (item 1): el borde con el acento de marca y el título más
+  // grande hacen que la observación general salte a la vista al terminar los
+  // renglones, para que no se pase por alto. Mismo lugar de siempre.
   observaciones: {
     borderWidth: 2,
-    borderColor: t.colores.borde,
+    borderColor: t.colores.rojo,
     borderRadius: radios.sm,
     backgroundColor: t.colores.campoBlanco,
     padding: espaciado.md,
@@ -3085,7 +3088,7 @@ const usarEstilos = hojaDeTema((t) => ({
   },
   observacionesTitulo: {
     fontFamily: t.tipografia.familia.subtitulo,
-    fontSize: t.tipografia.tamano.micro,
+    fontSize: t.tipografia.tamano.sm,
     color: t.colores.rojo,
     letterSpacing: 0.8,
   },
