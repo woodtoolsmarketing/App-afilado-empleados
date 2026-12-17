@@ -58,7 +58,11 @@ export function PantallaRolDeVisita({ navigation, route }: PropsPantalla<'RolDeV
     setFecha(nueva)
   }
 
-  const paradas = data?.paradas ?? []
+  // Las paradas QUITADAS del recorrido ("omitida") no van en el rol: el vendedor
+  // las sacó, no son "sin visitar". Se filtran acá para que la vista previa del
+  // teléfono muestre exactamente lo mismo que la planilla impresa (ver
+  // `armarRolDeVisita` en compartido, que también descarta las omitidas).
+  const paradas = (data?.paradas ?? []).filter((p) => p.estado !== 'omitida')
   const visitadas = paradas.filter((p) => p.estado === 'visitada').length
   const noVisitadas = paradas.filter((p) => p.estado === 'no_visitada').length
 
