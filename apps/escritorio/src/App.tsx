@@ -513,10 +513,11 @@ function BarraLateral({
   // diagnóstico van por flag/usuario; el resto, lo que el rol tenga habilitado.
   const seVe = (e: Enlace): boolean => {
     if (e.soloAdmin) return esAdmin
-    // Estadísticas: sólo oficina (admin/supervisor/administración), espejando el
-    // guard `puede_ver_todo()` del backend. A mano, para no ofrecerla a un rol que
-    // las RPCs rechazarían (pañol / vendedor interno).
-    if (e.soloOficina) return esAdmin || rol === 'supervisor' || rol === 'administracion'
+    // Estadísticas: sólo admin y supervisor. Antes también la veía administración
+    // (espejando `puede_ver_todo()` del backend), pero por pedido del dueño Leticia
+    // (administración) ya no ve el mapa de calor; su menú quedó acotado a su trabajo.
+    // El backend igual la dejaría pasar, pero no se la ofrecemos en el menú.
+    if (e.soloOficina) return esAdmin || rol === 'supervisor'
     if (e.soloReporteTiempos) return veReporteTiempos
     if (e.solo27o12) return ve27o12
     if (e.soloRetiros) return apruebaRetiros || veRetiros
@@ -608,6 +609,12 @@ function BarraLateral({
     }))
     .filter((g) => g.items.length > 0)
 
+  // Las "pestañas para ampliar" (acordeón) quedan sólo para administradores. Para
+  // administración (Leticia) el menú va en lista plana: sus secciones se muestran
+  // sueltas, sin tener que desplegar grupos. (Por pedido del dueño.)
+  const menuPlano = rol === 'administracion'
+  const itemsPlanos = gruposVisibles.flatMap((g) => g.items)
+
   return (
     <nav className="barra-lateral">
       <div className="marca-lateral">
@@ -635,9 +642,22 @@ function BarraLateral({
         {superiores.filter(seVe).map((e) => (
           <EnlaceLateral key={e.a} e={e} />
         ))}
-        {gruposVisibles.map((g) => (
-          <GrupoLateral key={g.titulo} titulo={g.titulo} icono={g.icono} items={g.items} />
-        ))}
+        {menuPlano
+          ? itemsPlanos.map((e) => (
+              <Fragment key={e.a}>
+                <EnlaceLateral e={e} />
+                {e.sub && e.sub.length > 0 && (
+                  <div className="grupo-lateral-sub">
+                    {e.sub.map((s) => (
+                      <EnlaceLateral key={s.a} e={s} />
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            ))
+          : gruposVisibles.map((g) => (
+              <GrupoLateral key={g.titulo} titulo={g.titulo} icono={g.icono} items={g.items} />
+            ))}
         {inferiores.filter(seVe).map((e) => (
           <EnlaceLateral key={e.a} e={e} />
         ))}
