@@ -664,6 +664,35 @@ tr:hover td {
 .tabla-scroll select { min-height: 34px; padding: 6px 8px; font-size: 13px; }
 .tabla-scroll button.chico { padding: 5px 9px; min-height: 28px; font-size: 12px; }
 
+/* ── "Reporte técnico": que las tablas entren a lo ancho sin barra horizontal.
+   Las columnas de texto largo (Descripción / Cliente / Herramienta) absorben el
+   ancho sobrante y envuelven en varias líneas —filas más altas—, y las cortas
+   (precio, fecha, estado, acciones) se achican a su contenido. */
+.tabla-fichas,
+.tabla-historial {
+  table-layout: auto;
+}
+.tabla-fichas td,
+.tabla-historial td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Historial de años anteriores: Descripción(1) absorbe; Precio/Fecha/¿Vendido?/Cotizar al mínimo. */
+.tabla-historial th:nth-child(n + 2),
+.tabla-historial td:nth-child(n + 2) {
+  width: 1%;
+  white-space: nowrap;
+}
+.tabla-historial td:first-child {
+  min-width: 180px;
+}
+/* Lista de fichas: Cliente/Vendedor/Herramienta/Medidas absorben; Código→acciones al mínimo. */
+.tabla-fichas th:nth-child(n + 5),
+.tabla-fichas td:nth-child(n + 5) {
+  width: 1%;
+  white-space: nowrap;
+}
+
 .vacio {
   text-align: center;
   padding: 48px 20px;

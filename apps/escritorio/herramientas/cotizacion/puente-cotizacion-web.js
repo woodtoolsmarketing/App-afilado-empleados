@@ -35,6 +35,9 @@
       var el = document.getElementById(id)
       if (el) datos.campos[id] = el.value
     })
+    // El plazo es un <select> + casillero de días: guardamos el texto final
+    // ("Inmediato" / "15 días"), no el value crudo del <select>.
+    if (typeof textoPlazo === 'function') datos.campos['plazo'] = textoPlazo()
     var loc = document.getElementById('localidad')
     if (loc) datos.provincia = loc.dataset.provincia || ''
     var items = typeof recolectarItems === 'function' ? recolectarItems() : []
@@ -99,6 +102,34 @@
       var pago = document.getElementById('pago')
       var otros = document.getElementById('pago-otros')
       if (pago && otros) otros.classList.toggle('oculto', pago.value !== 'Otros')
+      // Plazo: pasó a ser <select> + casillero de días. Reconstruir desde el
+      // texto guardado (cotizaciones viejas lo tienen como texto libre).
+      var selPlazo = document.getElementById('plazo')
+      var plazoDias = document.getElementById('plazo-dias')
+      if (selPlazo && plazoDias) {
+        var txtPlazo = ((campos['plazo'] || '') + '').trim()
+        var prev = selPlazo.querySelector('option[value="__raw__"]')
+        if (prev) prev.remove()
+        // "15 días" / "7 dias" → captura el número; "Inmediato" o "a convenir" no matchea.
+        var mDias = txtPlazo.match(/^(\d+)\s*d[ií]as?$/i)
+        if (!txtPlazo || txtPlazo.toLowerCase() === 'inmediato') {
+          selPlazo.value = 'Inmediato'
+          plazoDias.value = ''
+          plazoDias.classList.add('oculto')
+        } else if (mDias) {
+          selPlazo.value = 'dias'
+          plazoDias.value = mDias[1] + ' días'
+          plazoDias.classList.remove('oculto')
+        } else {
+          var oRaw = document.createElement('option')
+          oRaw.value = '__raw__'
+          oRaw.textContent = txtPlazo
+          selPlazo.appendChild(oRaw)
+          selPlazo.value = '__raw__'
+          plazoDias.value = ''
+          plazoDias.classList.add('oculto')
+        }
+      }
       var loc = document.getElementById('localidad')
       if (loc) {
         if (datos.provincia) loc.dataset.provincia = datos.provincia

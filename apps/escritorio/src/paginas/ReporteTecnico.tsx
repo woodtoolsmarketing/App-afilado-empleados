@@ -1,5 +1,6 @@
 import {
   CAMPOS_MEDIDA,
+  TIPOS_HERRAMIENTA_VENTA,
   etiquetaTipoHerramienta,
   resumenMedidas,
   type MedidasFicha,
@@ -38,6 +39,8 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
   const [filtro, setFiltro] = useState<Filtro>('todas')
   const [texto, setTexto] = useState('')
   const [abiertaId, setAbiertaId] = useState<string | null>(null)
+  const [filtroTipo, setFiltroTipo] = useState('')
+  const [orden, setOrden] = useState<'nuevo' | 'viejo'>('nuevo')
 
   const qc = useQueryClient()
   const navegar = useNavigate()
@@ -80,13 +83,23 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
 
   const visibles = useMemo(() => {
     const t = texto.trim().toLowerCase()
-    if (!t) return fichas ?? []
-    return (fichas ?? []).filter((f) =>
-      [f.cliente_nombre, f.codigo_herramienta, f.aplicacion, f.maquina, f.cliente_codigo]
-        .filter(Boolean)
-        .some((v) => v!.toLowerCase().includes(t)),
-    )
-  }, [fichas, texto])
+    let r = fichas ?? []
+    if (t) {
+      r = r.filter((f) =>
+        [f.cliente_nombre, f.codigo_herramienta, f.aplicacion, f.maquina, f.cliente_codigo]
+          .filter(Boolean)
+          .some((v) => v!.toLowerCase().includes(t)),
+      )
+    }
+    if (filtroTipo) r = r.filter((f) => f.tipo_herramienta === filtroTipo)
+    const copia = [...r]
+    copia.sort((a, b) => {
+      const ta = new Date(a.creado_en).getTime()
+      const tb = new Date(b.creado_en).getTime()
+      return orden === 'nuevo' ? tb - ta : ta - tb
+    })
+    return copia
+  }, [fichas, texto, filtroTipo, orden])
 
   const abierta = visibles.find((f) => f.id === abiertaId) ?? null
 
@@ -136,6 +149,28 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
               </button>
             </div>
           </div>
+          <div className="campo">
+            <label htmlFor="f-tipo-fichas">Herramienta</label>
+            <select id="f-tipo-fichas" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
+              <option value="">Todas</option>
+              {TIPOS_HERRAMIENTA_VENTA.map((t) => (
+                <option key={t.valor} value={t.valor}>
+                  {t.etiqueta}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="campo">
+            <label htmlFor="orden-fichas">Orden</label>
+            <select
+              id="orden-fichas"
+              value={orden}
+              onChange={(e) => setOrden(e.target.value === 'viejo' ? 'viejo' : 'nuevo')}
+            >
+              <option value="nuevo">Más nueva primero</option>
+              <option value="viejo">Más vieja primero</option>
+            </select>
+          </div>
         </div>
       </section>
 
@@ -161,7 +196,7 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
           <p className="vacio">No hay fichas técnicas cargadas.</p>
         ) : (
           <div className="tabla-scroll">
-            <table>
+            <table className="tabla-fichas">
               <thead>
                 <tr>
                   <th>Cliente</th>
@@ -170,6 +205,7 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                   <th>Medidas</th>
                   <th>Código</th>
                   <th>Estado</th>
+                  <th>Precio</th>
                   <th>Cargada</th>
                   <th></th>
                 </tr>
@@ -201,6 +237,7 @@ export function PaginaReporteTecnico({ vendedorId }: { vendedorId: string }) {
                         <span className="pastilla gris">Sin cotizar</span>
                       )}
                     </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{f.cotizacion?.total ?? '—'}</td>
                     <td>{new Date(f.creado_en).toLocaleDateString('es-AR', { dateStyle: 'short' })}</td>
                     <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                       <button

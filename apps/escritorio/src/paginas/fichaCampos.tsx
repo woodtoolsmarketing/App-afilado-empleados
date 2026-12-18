@@ -48,9 +48,32 @@ export interface PrecioPrefill {
   moneda: string
 }
 
-/** '$' | 'u$s' a partir de lo que diga el antecedente (dólar/usd/u$s → dólares). */
+/** '$' | 'U$' a partir de lo que diga el antecedente (dólar/usd/u$s → dólares).
+ *  Devuelve 'U$' (el `value` del <select> de moneda del cotizador), NO 'u$s', para
+ *  que al traer una cotización anterior en dólares el cotizador la cuente en U$S
+ *  y no la sume como pesos. */
 function normalizarMoneda(m: string | null | undefined): string {
-  return m && /u\$s|usd|d[oó]l/i.test(m) ? 'u$s' : '$'
+  return m && /u\$s|usd|d[oó]l/i.test(m) ? 'U$' : '$'
+}
+
+/** Clave para agrupar antecedentes de "la misma herramienta": código WT si lo hay,
+ *  si no, la descripción normalizada. La usa "Ver anteriores". */
+function claveHerramienta(a: Antecedente): string {
+  const cod = (a.cod_wt || a.cod_producto_cliente || '').trim().toLowerCase()
+  if (cod) return 'c:' + cod
+  return 'd:' + (a.descripcion || '').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+/** Fecha legible de un antecedente: la ISO si está, si no el texto libre, si no un guion. */
+function fechaDeAntecedente(a: Antecedente): string {
+  return a.fecha || a.fecha_texto || '—'
+}
+
+/** Marca de vendido para la lista de "Ver anteriores". */
+function marcaVendido(a: Antecedente): string {
+  if (a.vendido_norm === true) return ' · vendido ✓'
+  if (a.vendido_norm === false) return ' · no vendido ✗'
+  return ''
 }
 
 /**
@@ -675,6 +698,7 @@ export function AntecedentesInline({
   const [selId, setSelId] = useState('')
   const [filtroTipo, setFiltroTipo] = useState('')
   const [filtroAnio, setFiltroAnio] = useState('')
+  const [mostrar, setMostrar] = useState(false)
 
   const { data: lista } = useQuery({
     queryKey: ['antecedentes-inline', clienteId ?? clienteNombre ?? ''],
@@ -687,6 +711,7 @@ export function AntecedentesInline({
     setSelId('')
     setFiltroTipo('')
     setFiltroAnio('')
+    setMostrar(false)
   }, [clienteId, clienteNombre])
   useEffect(() => {
     setSelId('')
@@ -717,54 +742,71 @@ export function AntecedentesInline({
     )
   }
 
+  const anteriores = sel
+    ? antecedentes.filter((x) => x.id !== sel.id && claveHerramienta(x) === claveHerramienta(sel))
+    : []
+
   return (
     <div className="campo">
-      <label htmlFor="antec">Cotizaciones anteriores de este cliente</label>
-      <div className="fila" style={{ marginBottom: 6 }}>
-        <div className="campo">
-          <label htmlFor="f-tipo" style={{ fontSize: 12 }}>
-            Herramienta
-          </label>
-          <select id="f-tipo" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
-            <option value="">Todas</option>
-            {tiposPresentes.map((t) => (
-              <option key={t} value={t}>
-                {etiquetaTipoHerramienta(t, null)}
+      <label htmlFor="ver-antec" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+        <input
+          id="ver-antec"
+          type="checkbox"
+          checked={mostrar}
+          onChange={(e) => setMostrar(e.target.checked)}
+          style={{ width: 'auto', margin: 0 }}
+        />
+        Cotizaciones anteriores de este cliente ({antecedentes.length})
+      </label>
+      {mostrar ? (
+        <>
+          <div className="fila" style={{ marginBottom: 6, marginTop: 6 }}>
+            <div className="campo">
+              <label htmlFor="f-tipo" style={{ fontSize: 12 }}>
+                Herramienta
+              </label>
+              <select id="f-tipo" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)}>
+                <option value="">Todas</option>
+                {tiposPresentes.map((t) => (
+                  <option key={t} value={t}>
+                    {etiquetaTipoHerramienta(t, null)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo">
+              <label htmlFor="f-anio" style={{ fontSize: 12 }}>
+                Año
+              </label>
+              <select id="f-anio" value={filtroAnio} onChange={(e) => setFiltroAnio(e.target.value)}>
+                <option value="">Todos</option>
+                {anios.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <select
+            id="antec"
+            value={selId}
+            onChange={(e) => {
+              setSelId(e.target.value)
+              const a = antecedentes.find((x) => x.id === e.target.value)
+              if (a) onAplicar(a)
+            }}
+          >
+            <option value="">— Traer de una cotización anterior ({filtrados.length}) —</option>
+            {filtrados.map(({ a }) => (
+              <option key={a.id} value={a.id}>
+                {etiquetaAntecedente(a)}
               </option>
             ))}
           </select>
-        </div>
-        <div className="campo">
-          <label htmlFor="f-anio" style={{ fontSize: 12 }}>
-            Año
-          </label>
-          <select id="f-anio" value={filtroAnio} onChange={(e) => setFiltroAnio(e.target.value)}>
-            <option value="">Todos</option>
-            {anios.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <select
-        id="antec"
-        value={selId}
-        onChange={(e) => {
-          setSelId(e.target.value)
-          const a = antecedentes.find((x) => x.id === e.target.value)
-          if (a) onAplicar(a)
-        }}
-      >
-        <option value="">— Traer de una cotización anterior ({filtrados.length}) —</option>
-        {filtrados.map(({ a }) => (
-          <option key={a.id} value={a.id}>
-            {etiquetaAntecedente(a)}
-          </option>
-        ))}
-      </select>
-      {sel ? <AntecedenteDatosEditables a={sel} /> : null}
+          {sel ? <AntecedenteDatosEditables a={sel} anteriores={anteriores} /> : null}
+        </>
+      ) : null}
     </div>
   )
 }
@@ -780,7 +822,13 @@ export function etiquetaAntecedente(a: Antecedente): string {
 }
 
 /** Precio / fecha / vendido de la cotización anterior, editables (se guardan en el historial). */
-export function AntecedenteDatosEditables({ a }: { a: Antecedente }) {
+export function AntecedenteDatosEditables({
+  a,
+  anteriores = [],
+}: {
+  a: Antecedente
+  anteriores?: Antecedente[]
+}) {
   const [precio, setPrecio] = useState(a.precio_texto ?? '')
   const [fecha, setFecha] = useState(a.fecha ?? '')
   const [vendido, setVendido] = useState<'si' | 'no' | ''>(
@@ -788,6 +836,7 @@ export function AntecedenteDatosEditables({ a }: { a: Antecedente }) {
   )
   const [guardando, setGuardando] = useState(false)
   const [estado, setEstado] = useState<string | null>(null)
+  const [verAnteriores, setVerAnteriores] = useState(false)
 
   useEffect(() => {
     setPrecio(a.precio_texto ?? '')
@@ -820,6 +869,23 @@ export function AntecedenteDatosEditables({ a }: { a: Antecedente }) {
       </small>
       {a.observaciones ? (
         <p style={{ fontSize: 13, margin: '4px 0 0', color: 'var(--tinta-tenue)' }}>{a.observaciones}</p>
+      ) : null}
+      {anteriores.length > 0 ? (
+        <div style={{ marginTop: 6 }}>
+          <button type="button" className="chico" onClick={() => setVerAnteriores((v) => !v)}>
+            {verAnteriores ? 'Ocultar anteriores' : `Ver anteriores (${anteriores.length})`}
+          </button>
+          {verAnteriores ? (
+            <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13, color: 'var(--tinta-tenue)' }}>
+              {anteriores.map((x) => (
+                <li key={x.id}>
+                  {fechaDeAntecedente(x)} — {x.precio_texto || 'sin precio'}
+                  {marcaVendido(x)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
       <div className="fila" style={{ alignItems: 'end', marginTop: 6 }}>
         <div className="campo">
